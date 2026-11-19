@@ -4,33 +4,34 @@ Uma aplicação em desenvolvimento para reunir tarefas, compromissos, mensagens 
 
 O Athenas também é um projeto de portfólio: código legível, decisões justificadas, testes e uma execução local reproduzível têm prioridade sobre complexidade.
 
-## Status da Fase 4A — identidade e propriedade de tarefas
+## Status da Fase 4B — login com Google e sessões
 
-Implementação local disponível. A conclusão no GitHub depende da publicação da branch, revisão do Pull Request e aprovação da CI remota.
+Implementação local com provedor simulado nos testes automatizados. A validação com uma conta Google real depende da configuração do cliente OAuth.
 
 - API REST de tarefas com criação, filtros, paginação, detalhe, atualização e exclusão por proprietário.
-- Usuários locais com UUID e vínculo futuro com o `sub` do Google. A API exige autenticação e responde `401` enquanto o login estiver pendente.
-- A interface informa que o acesso às tarefas depende da integração com o Google. Os fluxos de tarefas da Fase 3 estão preservados na branch `feat/tasks-maturity`.
+- Login Google OpenID Connect com Authorization Code, PKCE e sessões revogáveis. O usuário local é identificado pelo `sub` validado.
+- A interface identifica a conta, permite encerrar a sessão e mantém os fluxos de criação, edição, filtros e paginação.
 - PostgreSQL em Docker, migrations versionadas e testes reais de persistência.
 - Testes E2E com Playwright e CI com GitHub Actions para backend, frontend e navegação.
 - Endpoints de saúde preservados: `GET /health` e `GET /health/database`.
-- Nenhuma integração externa implementada; pgvector permanece somente como extensão habilitada.
+- Google Calendar, Gmail, Chat e uso de vetores continuam previstos no roadmap.
 
-Esta base é destinada ao desenvolvimento local. Autenticação, HTTPS, gestão de segredos e credenciais de banco com privilégios restritos serão necessários antes de qualquer publicação. As portas do Compose são vinculadas a `127.0.0.1`.
+O Compose publica portas em `127.0.0.1`. Uma implantação pública requer HTTPS, gestão de segredos e credenciais de banco com privilégios restritos. [Configuração OAuth](docs/google-oauth.md)
 
 ## Arquitetura e stack
 
 ```mermaid
 flowchart LR
     Browser[Navegador] --> Frontend[Next.js / React]
-    Frontend -->|Saúde e tarefas pelo servidor| Backend[FastAPI]
+    Frontend -->|Autenticação e tarefas pelo servidor| Backend[FastAPI]
+    Backend -->|Troca do código e chaves públicas| Google[Google OpenID Connect]
     Backend -->|SQLAlchemy + Psycopg| Database[(PostgreSQL + pgvector)]
     Alembic[Alembic] -->|Migrations| Database
 ```
 
 | Camada | Tecnologias |
 | --- | --- |
-| Backend | Python 3.13, FastAPI, Pydantic Settings, SQLAlchemy 2.x, Psycopg 3, Alembic |
+| Backend | Python 3.13, FastAPI, Pydantic Settings, SQLAlchemy 2.x, Psycopg 3, Alembic, PyJWT |
 | Frontend | Node.js 24, Next.js 16, React 19, TypeScript, pnpm |
 | Banco | PostgreSQL 17 e pgvector 0.8.6 |
 | Qualidade | pytest, Ruff, ESLint, TypeScript, Playwright e GitHub Actions |
@@ -62,7 +63,7 @@ Copy-Item .env.example .env
 cp .env.example .env
 ```
 
-O exemplo contém somente valores fictícios de desenvolvimento. Preserve um `.env` existente; a cópia é necessária apenas na primeira execução. Depois:
+Preserve um `.env` existente. Para habilitar a entrada, configure um cliente OAuth no Google Cloud e preencha as variáveis privadas do backend. Sem credenciais, a página informa que o login está indisponível. [Passo a passo do Google Cloud](docs/google-oauth.md)
 
 ```sh
 docker compose config --quiet
@@ -74,7 +75,7 @@ O banco recebe um volume persistente. Depois que ele fica disponível, o backend
 
 | Endereço padrão | Resultado esperado |
 | --- | --- |
-| [localhost:3000](http://localhost:3000) | Interface do Athenas com aviso de autenticação |
+| [localhost:3000](http://localhost:3000) | Redireciona para `/login` quando não autenticado |
 | [localhost:8000/docs](http://localhost:8000/docs) | Documentação interativa da API |
 | [localhost:8000/health](http://localhost:8000/health) | HTTP 200, `{"status":"ok"}` |
 | [localhost:8000/health/database](http://localhost:8000/health/database) | HTTP 200, `{"status":"ok"}`, após consulta real ao banco |
@@ -104,7 +105,7 @@ Em um terminal para o backend:
 cd backend
 uv sync --locked
 uv run alembic upgrade head
-uv run uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+uv run uvicorn app.main:app --reload --host 127.0.0.1 --port 8000 --no-access-log
 ```
 
 Em outro terminal, partindo da raiz:
@@ -117,7 +118,7 @@ pnpm dev
 
 O backend lê o `.env` da raiz automaticamente. O frontend usa `http://127.0.0.1:8000` por padrão. Se a API estiver em outra porta, copie `frontend/.env.example` para `frontend/.env.local` e ajuste `API_BASE_URL`. Essa variável permanece no servidor e não é exposta ao navegador.
 
-`BACKEND_PORT` e `FRONTEND_PORT` no `.env` configuram apenas as portas publicadas pelo Compose. No modo local, ajuste `--port` no uvicorn e use `pnpm dev --port 3001` se precisar de outras portas. O Compose conecta os serviços por seus nomes e portas internos.
+`BACKEND_PORT` e `FRONTEND_PORT` no `.env` configuram as portas publicadas pelo Compose. No modo local, ajuste `--port` no uvicorn e use `pnpm dev --port 3001` se precisar de outras portas. Ao mudar a porta do frontend, atualize `WEB_ORIGIN` e a URI de redirecionamento do Google para o mesmo endereço.
 
 ## Testes e verificações
 
@@ -171,7 +172,7 @@ O primeiro endpoint verifica apenas a API. O segundo executa `SELECT 1` no banco
 
 ### Testes E2E com Playwright
 
-A suíte usa Chromium contra a stack real. Na Fase 4A, o cenário anônimo verifica o `401` da API e o aviso na interface. Os seis cenários de CRUD da Fase 3 aparecem como `skipped` no relatório desta branch, com o motivo registrado no Playwright. Eles voltam a rodar na Fase 4B com uma sessão de teste segura. O commit da Fase 3 mantém a suíte de CRUD executável no fluxo anterior.
+A suíte usa Chromium contra o build de produção, FastAPI e PostgreSQL. A stack E2E fornece um provedor OIDC local que valida PKCE e emite ID tokens assinados com uma chave efêmera. O Compose E2E monta o simulador a partir de `backend/tests`. A imagem da API para uso normal exclui esse diretório.
 
 Execute em uma stack dedicada, que pode coexistir com o Compose de desenvolvimento. O override exige Docker Compose 2.24.4 ou superior (`!override`). Na raiz:
 
@@ -189,7 +190,7 @@ pnpm test:e2e
 
 No Linux, use `pnpm exec playwright install --with-deps chromium` para instalar também as dependências de sistema do navegador. Não é necessário um container permanente para o Playwright.
 
-Os cenários de CRUD preservados cobrem criação, edição, limpeza de campos opcionais, filtros combinados, paginação, mudança de status, exclusão e erro de tarefa removida. A fixture desses cenários usa um banco vazio em stack descartável e remove somente as tarefas fictícias que criou.
+Os cenários cobrem entrada, recusa de acesso anônimo, logout, expiração durante uma Server Action e os fluxos de CRUD da Fase 3. A fixture abre uma sessão pelo provedor simulado e remove somente as tarefas fictícias que criou no banco descartável.
 
 Em falhas, consulte `frontend/playwright-report/` e `frontend/test-results/`, incluindo screenshot e trace. Para abrir o relatório, execute `pnpm exec playwright show-report` em `frontend`.
 
@@ -231,7 +232,7 @@ Os timestamps usam `TIMESTAMP WITH TIME ZONE` no PostgreSQL: preservam o instant
 | `PATCH /tasks/{task_id}` | Atualização parcial; HTTP 200 ou 404 |
 | `DELETE /tasks/{task_id}` | Exclusão definitiva; HTTP 204 sem corpo ou 404 |
 
-Todas as operações exigem identidade autenticada. A criação usa o UUID dessa identidade e `owner_id` fica fora dos contratos de escrita e leitura. Tarefas alheias, legadas sem proprietário ou inexistentes retornam a mesma resposta `404` em detalhe, edição e exclusão. Nesta branch, a autenticação está fechada por padrão e requisições anônimas retornam `401`.
+Todas as operações exigem uma sessão válida. A criação usa o UUID do usuário autenticado e `owner_id` fica fora dos contratos de escrita e leitura. Tarefas alheias, legadas sem proprietário ou inexistentes retornam a mesma resposta `404` em detalhe, edição e exclusão. Sessões ausentes, expiradas ou revogadas recebem `401`.
 
 No PATCH, campos omitidos são preservados. `description` e `due_at` aceitam `null` para limpeza. `title`, `status` e `priority` exigem valores concretos. Um objeto vazio (`{}`) preserva a tarefa e `updated_at`. Atualizações com campos editáveis renovam o timestamp. Campos desconhecidos, campos somente de leitura e valores inválidos retornam `422`. Falhas de persistência retornam `503` com mensagem sanitizada.
 
@@ -249,7 +250,7 @@ A consulta usa `LIMIT` e `OFFSET`, com desempate por UUID para manter a ordem de
 
 ### Interface atual
 
-A página consulta a API no servidor Next.js. Quando a API devolve `401`, a interface informa o bloqueio e oculta os controles de tarefas. A integração de login ainda está pendente. Os componentes da Fase 3 preservam o formulário, a edição parcial, os filtros e a paginação para o próximo incremento.
+A página valida a sessão no servidor Next.js antes de carregar tarefas. O visitante é encaminhado para `/login`. Uma sessão vencida detectada pela página ou por uma Server Action leva à tela de entrada com uma mensagem de reautenticação.
 
 Status, prioridade, página e tamanho da página são representados por search params. Os filtros podem ser combinados ou removidos; trocar filtros reinicia a navegação na primeira página. Reload e voltar/avançar preservam a consulta. Os controles indicam a página atual e os limites da lista; páginas que deixam de existir após uma alteração são ajustadas para a última página disponível.
 
@@ -317,5 +318,6 @@ As regras permanentes de contribuição estão em [AGENTS.md](AGENTS.md). Arquiv
 
 ## Próximos passos planejados
 
-1. Integrar Google OpenID Connect, criar a sessão da aplicação e restaurar os testes E2E autenticados.
-2. Integrar gradualmente Google Calendar, Gmail, Chat e OpenAI após a validação do login e do isolamento.
+1. Validar o login, a persistência da sessão e o logout com um cliente OAuth e uma conta de teste autorizada. [Configuração OAuth](docs/google-oauth.md)
+2. Revisar a entrega e a CI remota no Pull Request quando a branch for publicada.
+3. Avançar para Google Calendar após a validação da Fase 4.

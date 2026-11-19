@@ -135,11 +135,12 @@ Objetivo: preparar o sistema para dados pertencentes a usuários reais.
 - Autorização por proprietário no CRUD, nos filtros e nos totais paginados.
 - Requisições anônimas recusadas por padrão e isolamento de dois usuários testado em PostgreSQL real.
 
-### Fase 4B — Login e sessão pendentes
+### Fase 4B — Login e sessão implementados localmente
 
-- Validar a identidade via Google OpenID Connect e vincular o usuário local por `sub`.
-- Criar e validar a sessão da aplicação e integrá-la ao frontend.
-- Restaurar a cobertura E2E do CRUD com sessões autenticadas em ambiente de teste.
+- Google OpenID Connect com Authorization Code, PKCE, validação do ID token e vínculo por `sub`.
+- Sessões persistidas e revogáveis, proteção das rotas e Server Actions, login e logout na interface.
+- Testes em PostgreSQL e Chromium com provedor simulado, incluindo o fluxo de tarefas da Fase 3.
+- Validação pendente com credenciais reais e conta de teste autorizada. A revisão e a CI remota dependem da publicação da branch. [Configuração OAuth](google-oauth.md)
 
 Nenhuma integração com e-mails ou calendários reais deve ocorrer antes desta fase.
 

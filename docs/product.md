@@ -99,13 +99,12 @@ O Athenas atualmente possui:
 - validação automática com GitHub Actions;
 - execução reproduzível com Docker.
 
-Na Fase 4A, o backend aplica a propriedade por usuário e bloqueia requisições anônimas. O fluxo de tarefas no navegador voltará a ficar disponível com o login da Fase 4B. A Fase 3 permanece disponível na branch `feat/tasks-maturity`.
+O login com Google libera o fluxo de tarefas no navegador. A sessão identifica o proprietário e o backend restringe a leitura e as alterações às tarefas da conta conectada.
 
 ## Capacidades planejadas
 
 A evolução prevista inclui:
 
-- login com Google e sessão da aplicação;
 - integração com Google Calendar;
 - integração com Gmail;
 - integração com Google Chat;

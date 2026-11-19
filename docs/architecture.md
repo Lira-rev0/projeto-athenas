@@ -1,4 +1,4 @@
-# Arquitetura do Athenas — Fase 4A
+# Arquitetura do Athenas — Fase 4B
 
 ## Visão geral
 
@@ -7,18 +7,21 @@ Monorepo com uma aplicação web Next.js, uma API FastAPI e PostgreSQL em Docker
 ```mermaid
 flowchart LR
     User[Navegador] -->|HTTP| Web[Next.js / React]
-    Web -->|Saúde e tarefas no servidor| API[FastAPI]
+    Web -->|Sessões e tarefas no servidor| API[FastAPI]
     API -->|SQLAlchemy + Psycopg| DB[(PostgreSQL / pgvector)]
     Migration[Alembic] -->|Versiona o schema| DB
-    API -. Próximo incremento .-> Google[Google OpenID Connect]
+    User <-->|Login e callback| Google[Google OpenID Connect]
+    API -->|Troca do código e JWKS| Google
     API -. Futuro .-> OpenAI[OpenAI]
 ```
 
-As ligações tracejadas são planejamento, sem clientes ou credenciais implementados.
+A ligação com a OpenAI representa planejamento.
 
 ## Frontend
 
-Next.js App Router, React e TypeScript em modo estrito, executados com Node.js 24. A página inicial trata `401` como autenticação necessária e oculta os controles de tarefas enquanto o login estiver pendente. Os componentes da Fase 3 preservam criação, edição, mudanças de status e exclusão para o fluxo autenticado. A interface usa CSS e fontes do sistema.
+Next.js App Router funciona como backend para o frontend (BFF). O navegador usa a mesma origem para login, callback, logout e tarefas. O Next.js encaminha as operações de autenticação e os cookies do Athenas ao FastAPI pela rede interna. As rotas do Next.js encaminham separadamente cada `Set-Cookie` e o redirecionamento gerado pelo FastAPI. Esse desenho reaproveita a integração das Server Actions e centraliza validação de identidade, emissão de sessões e autorização no FastAPI.
+
+`/login` mostra o botão do Google quando há configuração completa. A página de tarefas e as Server Actions consultam `GET /auth/session` antes de carregar dados ou processar o formulário. Uma resposta `401` direciona o visitante ao login. Um erro de conexão exibe uma mensagem de indisponibilidade. Os componentes da Fase 3 atendem à criação, edição, mudança de status e exclusão.
 
 As consultas de saúde e tarefas ocorrem no servidor, sem cache e com timeout. Server Actions enviam as mutações à API e revalidam a página após sucesso. Componentes interativos tratam formulário, estado pendente, mensagens e alteração de status. O frontend permanece acessível quando a API está indisponível, distinguindo falha de carga de lista vazia sem expor detalhes internos. O indicador `/health` não comprova a saúde do banco; existe um endpoint específico para isso.
 
@@ -35,12 +38,15 @@ Os parâmetros `status`, `priority`, `page` e `page_size` ficam na URL. A págin
 FastAPI organiza a aplicação em:
 
 - `app/main.py`: criação da aplicação e ciclo de vida do engine.
-- `app/api/routes`: endpoints HTTP de saúde e tarefas, códigos de resposta e tradução de ausência para 404.
+- `app/api/routes`: endpoints HTTP de saúde, autenticação e tarefas.
 - `app/api/auth.py`: dependência de identidade exigida pelas rotas de tarefas.
 - `app/core/config.py`: configuração validada com Pydantic Settings.
 - `app/db`: engine, sessão por request e metadata usado pelo Alembic.
 - `app/models/task.py`: persistência SQLAlchemy da tarefa e enums explícitos.
 - `app/models/user.py`: usuário local e vínculo com a identidade estável do Google.
+- `app/models/auth.py`: tentativas de login e sessões persistidas.
+- `app/services/google_oidc.py`: autorização, troca de código e validação de ID token com PyJWT.
+- `app/services/auth.py`: consumo atômico da tentativa, associação com o usuário e gerenciamento de sessões.
 - `app/schemas/task.py`: contratos de criação, atualização, leitura e página com Pydantic.
 - `app/services/tasks.py`: operações de criação, busca, filtros, paginação, atualização parcial e exclusão.
 
@@ -60,11 +66,28 @@ Offset atende ao volume desta fase. A ordem é determinística, mas alterações
 
 ### Identidade e autorização
 
-`get_current_user` é a dependência central de todas as rotas `/tasks`. Seu contrato é fornecer o `User` local de uma identidade verificada. Nesta fase a dependência sempre devolve `401` e encerra a requisição antes de abrir a sessão de tarefas. O código em execução não lê UUIDs, cabeçalhos ou cookies como prova de identidade. Apenas os testes Python substituem a dependência, em instâncias `create_app()` separadas que executam no processo de teste. `/health` e `/health/database` continuam públicos.
+`get_current_user` autentica todas as rotas `/tasks` e `GET /auth/session`. A dependência valida o formato do cookie, deriva seu hash e consulta a sessão ativa e o usuário no PostgreSQL. Sem credencial válida, o FastAPI devolve `401`. Nas mutações autenticadas, o FastAPI exige o cabeçalho `Origin` exatamente igual a `WEB_ORIGIN`. `/health` e `/health/database` continuam públicos.
 
 Todo serviço de tarefas recebe o UUID local do usuário. A criação grava `owner_id` a partir desse UUID. Os schemas Pydantic rejeitam `owner_id` ou `user_id` no corpo das gravações. Listagens, filtros e contagem usam o predicado de proprietário. Detalhe, edição e exclusão buscam pelo par `(id, owner_id)` e retornam o mesmo `404` para tarefas alheias, sem dono ou inexistentes. Edição e exclusão bloqueiam a linha encontrada até o fim da transação para manter a titularidade verificada durante a escrita.
 
-O isolamento é aplicado pelo backend nas consultas SQLAlchemy. As constraints do banco garantem integridade referencial e propriedade em gravações. Processos com acesso SQL direto devem ter privilégios controlados. A Fase 4B deverá verificar a identidade do Google e a sessão local antes de satisfazer a dependência e permitir o acesso pelo navegador.
+O isolamento é aplicado pelo backend nas consultas SQLAlchemy. As constraints do banco garantem integridade referencial e propriedade em gravações. Processos com acesso SQL direto devem ter privilégios controlados.
+
+### Login e sessão
+
+| Endpoint do FastAPI | Responsabilidade |
+| --- | --- |
+| `GET /auth/status` | Informa se o login com Google está configurado |
+| `POST /auth/google` | Exige a origem da aplicação e inicia a autorização |
+| `GET /auth/google/callback` | Consome a tentativa, troca o código e emite a sessão |
+| `GET /auth/session` | Retorna UUID, e-mail e nome da sessão válida |
+| `POST /auth/logout` | Exige a origem da aplicação, revoga a sessão apresentada e limpa os cookies |
+
+1. A entrada começa com um POST de mesma origem. O backend gera dois valores independentes de 256 bits para o `state` e o cookie de tentativa. Armazena seus hashes em `oauth_attempts`, por cinco minutos. Deriva o `code_verifier` e o `nonce` com entradas distintas e envia o desafio PKCE S256 ao Google com os escopos `openid email profile`.
+2. O callback exige o `state` associado ao cookie do navegador e exclui atomicamente a tentativa antes de trocar o código. Uma falha de rede, rejeição do token ou callback repetido exige uma nova tentativa. A URI cadastrada é derivada de `WEB_ORIGIN`.
+3. O FastAPI troca o código por HTTPS. PyJWT verifica a assinatura RS256 com as chaves públicas do Google e valida emissor, audiência, expiração e emissão. O FastAPI verifica `nonce`, `azp` quando presente, `sub` e e-mail verificado. Os tokens do Google são descartados após a validação.
+4. Um upsert por `google_sub` atualiza o e-mail verificado e o nome no mesmo UUID local. Quando o nome está ausente, a interface mostra o e-mail. Identidades distintas com e-mail igual continuam separadas.
+5. O backend entrega um token aleatório de 256 bits em cookie `HttpOnly`, `SameSite=Lax`, sem `Domain` e com `Path=/`. Em HTTPS, inclui `Secure` e o prefixo `__Host-` nos dois cookies. O banco guarda SHA-256 do token, UUID do usuário, expiração e data de revogação. A sessão expira em oito horas por padrão, sem renovação automática.
+6. Um novo login gera outro token e revoga o que estava no navegador. O logout grava a revogação antes de responder e remove os cookies. Cada requisição protegida consulta o banco. As respostas da API de autenticação e tarefas usam `Cache-Control: no-store`.
 
 ## PostgreSQL, pgvector e migrations
 
@@ -84,7 +107,7 @@ A revisão `0003_add_task_ownership` cria `users` e vincula as tarefas ao UUID l
 | `google_sub` | Opcional até a vinculação. ASCII imprimível sem espaços, até 255 caracteres. Unicidade indexada e sensível a maiúsculas e minúsculas |
 | `created_at`, `updated_at` | Timestamps com timezone, defaults no banco e atualização de `updated_at` em gravações pelo SQLAlchemy |
 
-O Google é o provedor planejado. Após a validação OpenID Connect, o `sub` identifica a conta local e o e-mail serve como dado de perfil. A aplicação não armazena senhas nem aceita vínculo por coincidência de e-mail.
+A revisão `0004_auth_sessions` adiciona `oauth_attempts` e `auth_sessions`. A sessão referencia `users.id` com `ON DELETE CASCADE`. Os índices de expiração apoiam a limpeza de registros vencidos em novas tentativas e logins. O downgrade encerra as sessões ao remover essas tabelas e preserva usuários e tarefas.
 
 ### Dados legados
 
@@ -122,10 +145,10 @@ API do ESLint 10; a atualização depende dessa compatibilidade.
 
 ## Testes de navegador e CI
 
-Playwright executa um cenário anônimo em Chromium contra a aplicação de produção. Ele verifica o `401` da API e o estado da página inicial. Os seis cenários de CRUD aparecem como `skipped` até a integração de uma sessão de teste segura na Fase 4B. Os cenários e fixtures permanecem versionados, e a branch `feat/tasks-maturity` conserva a execução original. O ambiente E2E usa `compose.e2e.yaml`, projeto `athenas-e2e`, portas próprias e volume isolado. `frontend/e2e/compose.env` fornece valores fictícios para a stack.
+Playwright executa os cenários anônimos e autenticados em Chromium contra o build de produção, a API e PostgreSQL real. O override `compose.e2e.yaml` monta um módulo de teste que fornece autorização, troca de código com PKCE e JWKS com chave efêmera. O teste de expiração antecipa o vencimento da própria sessão por uma rota desse módulo. A imagem da API exclui os testes e o ponto de entrada normal carrega apenas `app.main:app`. `frontend/e2e/compose.env` fornece os valores fictícios da stack isolada.
 
 O workflow `.github/workflows/ci.yml` tem jobs independentes para backend, frontend e E2E, executados em Pull Requests e pushes para `main`. Backend valida pytest sem banco, Ruff, formatação, divergências entre models e migrations com `alembic check` e integração real com PostgreSQL 17/pgvector após migrations. Frontend valida instalação pelo lockfile, ESLint, TypeScript e build. E2E sobe a stack de testes, instala Chromium, executa a suíte e publica diagnósticos de falha. Todos usam configurações fictícias; não exigem secrets nem fazem deploy.
 
 ## Evolução prevista
 
-A Fase 4B conecta Google OpenID Connect, provisiona ou encontra o usuário por `sub`, estabelece uma sessão segura e restaura a cobertura de navegador autenticada. As integrações Google Workspace e OpenAI vêm depois da autenticação e da validação de acesso aos dados.
+A validação com uma conta real depende de configuração manual no Google Cloud. As integrações Google Workspace e OpenAI vêm depois da validação do login e da autorização. [Configuração OAuth e operação](google-oauth.md)
