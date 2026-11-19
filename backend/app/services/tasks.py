@@ -1,4 +1,3 @@
-from datetime import UTC, datetime
 from uuid import UUID
 
 from sqlalchemy import func, select
@@ -56,7 +55,7 @@ def update_task(session: Session, owner_id: UUID, task_id: UUID, data: TaskUpdat
     if changes:
         for field, value in changes.items():
             setattr(task, field, value)
-        task.updated_at = datetime.now(UTC)
+        task.updated_at = func.now()
         session.flush()
         session.refresh(task)
     return task

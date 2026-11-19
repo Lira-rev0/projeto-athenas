@@ -2,26 +2,20 @@
 
 import os
 from collections.abc import Iterator
-from contextlib import contextmanager
 from datetime import UTC, datetime
-from pathlib import Path
-from types import ModuleType
 from uuid import UUID, uuid4
 
 import pytest
-from alembic.config import Config
-from alembic.migration import MigrationContext
-from alembic.operations import Operations
-from alembic.script import ScriptDirectory
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import Connection, Engine, inspect, select, text
+from integration_db import get_migration, migration_connection
+from sqlalchemy import Engine, inspect, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.auth import get_current_user
 from app.core.config import Settings
-from app.db.session import create_database_engine, get_engine
+from app.db.session import get_engine
 from app.main import create_app
 from app.models.task import Task
 from app.models.user import User
@@ -33,47 +27,6 @@ pytestmark = [
         reason="Defina ATHENAS_RUN_INTEGRATION=1 com PostgreSQL e migrations disponiveis",
     ),
 ]
-
-
-def get_migration(revision: str) -> ModuleType:
-    config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
-    migration = ScriptDirectory.from_config(config).get_revision(revision)
-    assert migration is not None
-    return migration.module
-
-
-@contextmanager
-def migration_connection(engine: Engine) -> Iterator[Connection]:
-    schema = engine.get_execution_options()["schema_translate_map"][None]
-    with engine.begin() as connection:
-        connection.execute(text(f'SET LOCAL search_path TO "{schema}", public'))
-        with Operations.context(MigrationContext.configure(connection)):
-            yield connection
-
-
-@pytest.fixture
-def legacy_task_engine() -> Iterator[Engine]:
-    engine = create_database_engine(Settings())
-    schema = f"athenas_test_{uuid4().hex}"
-    isolated = engine.execution_options(schema_translate_map={None: schema})
-    try:
-        with engine.begin() as connection:
-            connection.execute(text(f'CREATE SCHEMA "{schema}"'))
-        with migration_connection(isolated):
-            get_migration("0002_create_tasks").upgrade()
-        yield isolated
-    finally:
-        # O nome e gerado neste teste; nenhum schema existente e reutilizado.
-        with engine.begin() as connection:
-            connection.execute(text(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE'))
-        engine.dispose()
-
-
-@pytest.fixture
-def task_engine(legacy_task_engine: Engine) -> Engine:
-    with migration_connection(legacy_task_engine):
-        get_migration("0003_add_task_ownership").upgrade()
-    return legacy_task_engine
 
 
 @pytest.fixture
@@ -224,9 +177,17 @@ def test_list_order_and_combined_filters(task_client: TestClient, task_engine: E
     assert paged_ids == ids
 
 
+def tasks_in_listing_order(tasks: list[dict]) -> list[dict]:
+    return sorted(
+        tasks,
+        key=lambda task: (datetime.fromisoformat(task["created_at"]), UUID(task["id"])),
+        reverse=True,
+    )
+
+
 def test_pagination_defaults_boundaries_and_out_of_range(task_client: TestClient) -> None:
     created = [create_task(task_client, title=f"Tarefa ficticia {index}") for index in range(11)]
-    expected_ids = [task["id"] for task in reversed(created)]
+    expected_ids = [task["id"] for task in tasks_in_listing_order(created)]
 
     first = task_client.get("/tasks").json()
     assert first["total"] == 11
@@ -260,7 +221,7 @@ def test_pagination_counts_all_matches_before_limiting(task_client: TestClient) 
     assert [result["total"] for result in results] == [3, 3, 3]
     assert [len(result["items"]) for result in results] == [2, 1, 0]
     assert [task["id"] for result in results for task in result["items"]] == [
-        task["id"] for task in reversed(matches)
+        task["id"] for task in tasks_in_listing_order(matches)
     ]
 
 

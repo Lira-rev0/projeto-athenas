@@ -60,6 +60,8 @@ jobs:
         run: uv run ruff format --check .
       - name: Apply migrations
         run: uv run alembic upgrade head
+      - name: Check schema against models
+        run: uv run alembic check
       - name: Real PostgreSQL integration tests
         run: uv run pytest -m integration
         env:
