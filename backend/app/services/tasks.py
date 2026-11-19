@@ -8,8 +8,8 @@ from app.models.task import Task, TaskPriority, TaskStatus
 from app.schemas.task import TaskCreate, TaskUpdate
 
 
-def create_task(session: Session, data: TaskCreate) -> Task:
-    task = Task(**data.model_dump())
+def create_task(session: Session, owner_id: UUID, data: TaskCreate) -> Task:
+    task = Task(owner_id=owner_id, **data.model_dump())
     session.add(task)
     session.flush()
     session.refresh(task)
@@ -18,13 +18,14 @@ def create_task(session: Session, data: TaskCreate) -> Task:
 
 def list_tasks(
     session: Session,
+    owner_id: UUID,
     status: TaskStatus | None = None,
     priority: TaskPriority | None = None,
     *,
     page: int = 1,
     page_size: int = 10,
 ) -> tuple[list[Task], int]:
-    statement = select(Task)
+    statement = select(Task).where(Task.owner_id == owner_id)
     if status is not None:
         statement = statement.where(Task.status == status)
     if priority is not None:
@@ -38,11 +39,19 @@ def list_tasks(
     return list(session.scalars(statement)), total
 
 
-def get_task(session: Session, task_id: UUID) -> Task | None:
-    return session.get(Task, task_id)
+def get_task(
+    session: Session, owner_id: UUID, task_id: UUID, *, for_update: bool = False
+) -> Task | None:
+    statement = select(Task).where(Task.id == task_id, Task.owner_id == owner_id)
+    if for_update:
+        statement = statement.with_for_update()
+    return session.scalar(statement)
 
 
-def update_task(session: Session, task: Task, data: TaskUpdate) -> Task:
+def update_task(session: Session, owner_id: UUID, task_id: UUID, data: TaskUpdate) -> Task | None:
+    task = get_task(session, owner_id, task_id, for_update=True)
+    if task is None:
+        return None
     changes = data.model_dump(exclude_unset=True)
     if changes:
         for field, value in changes.items():
@@ -53,6 +62,10 @@ def update_task(session: Session, task: Task, data: TaskUpdate) -> Task:
     return task
 
 
-def delete_task(session: Session, task: Task) -> None:
+def delete_task(session: Session, owner_id: UUID, task_id: UUID) -> bool:
+    task = get_task(session, owner_id, task_id, for_update=True)
+    if task is None:
+        return False
     session.delete(task)
     session.flush()
+    return True

@@ -19,9 +19,9 @@ def task_session() -> Iterator[MagicMock]:
 
 
 def test_successful_request_commits_and_exits_session(
-    client: TestClient, task_session: MagicMock
+    authenticated_client: TestClient, task_session: MagicMock
 ) -> None:
-    response = client.get("/tasks")
+    response = authenticated_client.get("/tasks")
 
     assert response.status_code == 200
     assert response.json() == {"items": [], "total": 0, "page": 1, "page_size": 10}
@@ -46,9 +46,9 @@ def test_successful_request_commits_and_exits_session(
     ],
 )
 def test_invalid_pagination_returns_422_without_querying_database(
-    client: TestClient, task_session: MagicMock, query: str
+    authenticated_client: TestClient, task_session: MagicMock, query: str
 ) -> None:
-    response = client.get(f"/tasks?{query}")
+    response = authenticated_client.get(f"/tasks?{query}")
 
     assert response.status_code == 422
     task_session.scalar.assert_not_called()
@@ -57,7 +57,7 @@ def test_invalid_pagination_returns_422_without_querying_database(
 
 @pytest.mark.parametrize("failure_at", ["scalar", "scalars", "commit"])
 def test_database_failure_rolls_back_before_http_response(
-    client: TestClient,
+    authenticated_client: TestClient,
     task_session: MagicMock,
     failure_at: str,
     caplog: pytest.LogCaptureFixture,
@@ -66,7 +66,7 @@ def test_database_failure_rolls_back_before_http_response(
         "private-sql", {}, Exception("sensitive-database-details")
     )
 
-    response = client.get("/tasks")
+    response = authenticated_client.get("/tasks")
 
     assert response.status_code == 503
     assert response.json() == {"detail": "Database unavailable"}
@@ -76,11 +76,11 @@ def test_database_failure_rolls_back_before_http_response(
 
 
 def test_not_found_rolls_back_and_preserves_http_error(
-    client: TestClient, task_session: MagicMock
+    authenticated_client: TestClient, task_session: MagicMock
 ) -> None:
-    task_session.get.return_value = None
+    task_session.scalar.return_value = None
 
-    response = client.get("/tasks/00000000-0000-0000-0000-000000000001")
+    response = authenticated_client.get("/tasks/00000000-0000-0000-0000-000000000001")
 
     assert response.status_code == 404
     assert response.json() == {"detail": "Task not found"}
@@ -89,12 +89,41 @@ def test_not_found_rolls_back_and_preserves_http_error(
 
 
 def test_unexpected_error_rolls_back_and_propagates(
-    client: TestClient, task_session: MagicMock
+    authenticated_client: TestClient, task_session: MagicMock
 ) -> None:
     task_session.scalars.side_effect = RuntimeError("Application error")
 
     with pytest.raises(RuntimeError, match="Application error"):
-        client.get("/tasks")
+        authenticated_client.get("/tasks")
 
     task_session.rollback.assert_called_once()
     task_session.commit.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "payload"),
+    [
+        ("GET", "/tasks", None),
+        ("POST", "/tasks", {"title": "Tarefa ficticia"}),
+        ("GET", "/tasks/00000000-0000-0000-0000-000000000001", None),
+        ("PATCH", "/tasks/00000000-0000-0000-0000-000000000001", {"status": "concluida"}),
+        ("DELETE", "/tasks/00000000-0000-0000-0000-000000000001", None),
+    ],
+)
+def test_anonymous_request_rejects_client_identity_without_opening_session(
+    client: TestClient, method: str, path: str, payload: dict | None
+) -> None:
+    user_id = "00000000-0000-0000-0000-000000000002"
+    client.cookies.set("session", user_id)
+    with patch("app.db.session.Session") as factory:
+        response = client.request(
+            method,
+            path,
+            json=payload,
+            params={"user_id": user_id, "owner_id": user_id},
+            headers={"X-User-ID": user_id, "Authorization": f"Bearer {user_id}"},
+        )
+
+    assert response.status_code == 401
+    assert response.json() == {"detail": "Authentication required"}
+    factory.assert_not_called()

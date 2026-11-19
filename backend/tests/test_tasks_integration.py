@@ -2,8 +2,10 @@
 
 import os
 from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
+from types import ModuleType
 from uuid import UUID, uuid4
 
 import pytest
@@ -11,14 +13,18 @@ from alembic.config import Config
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from alembic.script import ScriptDirectory
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, inspect, select, text
+from sqlalchemy import Connection, Engine, inspect, select, text
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
 
+from app.api.auth import get_current_user
 from app.core.config import Settings
 from app.db.session import create_database_engine, get_engine
 from app.main import create_app
 from app.models.task import Task
+from app.models.user import User
 
 pytestmark = [
     pytest.mark.integration,
@@ -29,20 +35,33 @@ pytestmark = [
 ]
 
 
+def get_migration(revision: str) -> ModuleType:
+    config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
+    migration = ScriptDirectory.from_config(config).get_revision(revision)
+    assert migration is not None
+    return migration.module
+
+
+@contextmanager
+def migration_connection(engine: Engine) -> Iterator[Connection]:
+    schema = engine.get_execution_options()["schema_translate_map"][None]
+    with engine.begin() as connection:
+        connection.execute(text(f'SET LOCAL search_path TO "{schema}", public'))
+        with Operations.context(MigrationContext.configure(connection)):
+            yield connection
+
+
 @pytest.fixture
-def task_engine() -> Iterator[Engine]:
+def legacy_task_engine() -> Iterator[Engine]:
     engine = create_database_engine(Settings())
     schema = f"athenas_test_{uuid4().hex}"
-    config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
-    migration = ScriptDirectory.from_config(config).get_revision("0002_create_tasks")
-    assert migration is not None
+    isolated = engine.execution_options(schema_translate_map={None: schema})
     try:
         with engine.begin() as connection:
             connection.execute(text(f'CREATE SCHEMA "{schema}"'))
-            connection.execute(text(f'SET LOCAL search_path TO "{schema}", public'))
-            with Operations.context(MigrationContext.configure(connection)):
-                migration.module.upgrade()
-        yield engine.execution_options(schema_translate_map={None: schema})
+        with migration_connection(isolated):
+            get_migration("0002_create_tasks").upgrade()
+        yield isolated
     finally:
         # O nome e gerado neste teste; nenhum schema existente e reutilizado.
         with engine.begin() as connection:
@@ -51,10 +70,38 @@ def task_engine() -> Iterator[Engine]:
 
 
 @pytest.fixture
-def task_client(task_engine: Engine) -> Iterator[TestClient]:
+def task_engine(legacy_task_engine: Engine) -> Engine:
+    with migration_connection(legacy_task_engine):
+        get_migration("0003_add_task_ownership").upgrade()
+    return legacy_task_engine
+
+
+@pytest.fixture
+def task_users(task_engine: Engine) -> tuple[User, User]:
+    first = User(email="first@example.test", google_sub="fake-google-first")
+    second = User(email="second@example.test", google_sub="fake-google-second")
+    with Session(task_engine, expire_on_commit=False) as session:
+        session.add_all([first, second])
+        session.commit()
+    return first, second
+
+
+def task_application(engine: Engine, user: User) -> FastAPI:
     application = create_app(Settings())
-    application.dependency_overrides[get_engine] = lambda: task_engine
-    with TestClient(application) as client:
+    application.dependency_overrides[get_engine] = lambda: engine
+    application.dependency_overrides[get_current_user] = lambda: user
+    return application
+
+
+@pytest.fixture
+def task_client(task_engine: Engine, task_users: tuple[User, User]) -> Iterator[TestClient]:
+    with TestClient(task_application(task_engine, task_users[0])) as client:
+        yield client
+
+
+@pytest.fixture
+def other_task_client(task_engine: Engine, task_users: tuple[User, User]) -> Iterator[TestClient]:
+    with TestClient(task_application(task_engine, task_users[1])) as client:
         yield client
 
 
@@ -321,25 +368,277 @@ def test_invalid_uuid_returns_422(task_client: TestClient) -> None:
     assert task_client.get("/tasks/not-a-uuid").status_code == 422
 
 
-def test_database_constraints_and_transaction_recovery(task_engine: Engine) -> None:
+def test_database_constraints_and_transaction_recovery(
+    task_engine: Engine, task_users: tuple[User, User]
+) -> None:
+    owner_id = task_users[0].id
     for invalid in ({"title": " "}, {"status": "invalido"}, {"priority": "outra"}):
         with pytest.raises(IntegrityError), task_engine.begin() as connection:
-            connection.execute(Task.__table__.insert().values(**{"title": "Valida", **invalid}))
+            values = {"title": "Valida", "owner_id": owner_id, **invalid}
+            connection.execute(Task.__table__.insert().values(**values))
     with task_engine.begin() as connection:
-        connection.execute(Task.__table__.insert().values(title="Apos rollback"))
+        connection.execute(Task.__table__.insert().values(title="Apos rollback", owner_id=owner_id))
     with task_engine.connect() as connection:
         assert connection.execute(select(Task.title)).scalars().all() == ["Apos rollback"]
 
 
-def test_task_migration_downgrade_and_upgrade(task_engine: Engine) -> None:
-    schema = task_engine.get_execution_options()["schema_translate_map"][None]
-    config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
-    migration = ScriptDirectory.from_config(config).get_revision("0002_create_tasks")
-    assert migration is not None
+def test_task_migration_downgrade_and_upgrade(legacy_task_engine: Engine) -> None:
+    schema = legacy_task_engine.get_execution_options()["schema_translate_map"][None]
+    migration = get_migration("0002_create_tasks")
+    with migration_connection(legacy_task_engine) as connection:
+        migration.downgrade()
+        assert not inspect(connection).has_table("tasks", schema=schema)
+        migration.upgrade()
+        assert inspect(connection).has_table("tasks", schema=schema)
+
+
+def test_owners_only_see_their_tasks_and_filtered_totals(
+    task_client: TestClient,
+    other_task_client: TestClient,
+    task_engine: Engine,
+    task_users: tuple[User, User],
+) -> None:
+    first = create_task(task_client, priority="alta")
+    second = create_task(task_client, priority="alta")
+    completed = create_task(task_client, priority="alta", status="concluida")
+    other = create_task(other_task_client, priority="alta")
+    assert task_client.get(f"/tasks/{first['id']}").json() == first
+    assert other_task_client.get(f"/tasks/{other['id']}").json() == other
+
+    first_page = task_client.get("/tasks").json()
+    assert first_page["total"] == 3
+    assert [task["id"] for task in first_page["items"]] == [
+        completed["id"],
+        second["id"],
+        first["id"],
+    ]
+    assert other_task_client.get("/tasks").json()["items"] == [other]
+
+    query = "/tasks?status=pendente&priority=alta&page_size=1"
+    assert task_client.get(query).json() == {
+        "items": [second],
+        "total": 2,
+        "page": 1,
+        "page_size": 1,
+    }
+    assert task_client.get(f"{query}&page=2").json() == {
+        "items": [first],
+        "total": 2,
+        "page": 2,
+        "page_size": 1,
+    }
+    assert other_task_client.get(query).json() == {
+        "items": [other],
+        "total": 1,
+        "page": 1,
+        "page_size": 1,
+    }
+    assert other_task_client.get(f"{query}&page=2").json() == {
+        "items": [],
+        "total": 1,
+        "page": 2,
+        "page_size": 1,
+    }
+    with task_engine.connect() as connection:
+        owners = dict(connection.execute(select(Task.id, Task.owner_id)).tuples().all())
+    assert owners == {
+        UUID(first["id"]): task_users[0].id,
+        UUID(second["id"]): task_users[0].id,
+        UUID(completed["id"]): task_users[0].id,
+        UUID(other["id"]): task_users[1].id,
+    }
+
+
+@pytest.mark.parametrize("method", ["GET", "PATCH", "DELETE"])
+def test_foreign_task_and_missing_task_have_the_same_response(
+    task_client: TestClient, other_task_client: TestClient, method: str
+) -> None:
+    task = create_task(task_client)
+    kwargs = {"json": {"title": "Alteracao indevida"}} if method == "PATCH" else {}
+    for task_id in (task["id"], uuid4()):
+        response = other_task_client.request(method, f"/tasks/{task_id}", **kwargs)
+        assert response.status_code == 404
+        assert response.json() == {"detail": "Task not found"}
+    assert task_client.get(f"/tasks/{task['id']}").json() == task
+
+
+@pytest.mark.parametrize("field", ["owner_id", "user_id"])
+def test_task_writes_reject_client_supplied_ownership(
+    task_client: TestClient,
+    other_task_client: TestClient,
+    task_users: tuple[User, User],
+    field: str,
+) -> None:
+    owner = {field: str(task_users[1].id)}
+    assert (
+        task_client.post("/tasks", json={"title": "Atribuicao indevida", **owner}).status_code
+        == 422
+    )
+    task = create_task(task_client)
+    path = f"/tasks/{task['id']}"
+    assert task_client.patch(path, json=owner).status_code == 422
+    assert task_client.get(path).json() == task
+    assert task_client.get("/tasks").json()["total"] == 1
+    assert other_task_client.get("/tasks").json()["total"] == 0
+
+
+def test_anonymous_request_cannot_use_a_real_user_id_as_credentials(
+    task_client: TestClient, task_users: tuple[User, User]
+) -> None:
+    task = create_task(task_client)
+    owner_id = str(task_users[0].id)
+    with TestClient(create_app(Settings())) as client:
+        client.cookies.set("session", owner_id)
+        response = client.get(
+            f"/tasks/{task['id']}",
+            params={"owner_id": owner_id},
+            headers={"X-User-ID": owner_id, "Authorization": f"Bearer {owner_id}"},
+        )
+    assert response.status_code == 401
+    assert response.json() == {"detail": "Authentication required"}
+
+
+def test_database_requires_a_real_owner_and_restricts_user_deletion(
+    task_client: TestClient, task_engine: Engine, task_users: tuple[User, User]
+) -> None:
+    insert = Task.__table__.insert().values(title="Gravacao direta")
+    for owner_id, constraint in (
+        (None, "ck_tasks_owner_required"),
+        (uuid4(), "fk_tasks_owner_id_users"),
+    ):
+        with pytest.raises(IntegrityError, match=constraint), task_engine.begin() as connection:
+            connection.execute(insert.values(owner_id=owner_id))
+
+    task = create_task(task_client)
+    detach = Task.__table__.update().where(Task.id == UUID(task["id"])).values(owner_id=None)
+    with (
+        pytest.raises(IntegrityError, match="ck_tasks_owner_required"),
+        task_engine.begin() as conn,
+    ):
+        conn.execute(detach)
+    delete_user = User.__table__.delete().where(User.id == task_users[0].id)
+    with (
+        pytest.raises(IntegrityError, match="fk_tasks_owner_id_users"),
+        task_engine.begin() as conn,
+    ):
+        conn.execute(delete_user)
+    assert task_client.get(f"/tasks/{task['id']}").json() == task
+
+
+def test_google_subject_is_unique_case_sensitive_and_independent_of_email(
+    task_engine: Engine,
+) -> None:
+    insert = User.__table__.insert().values(email="shared@example.test")
     with task_engine.begin() as connection:
-        connection.execute(text(f'SET LOCAL search_path TO "{schema}", public'))
-        with Operations.context(MigrationContext.configure(connection)):
-            migration.module.downgrade()
-            assert not inspect(connection).has_table("tasks", schema=schema)
-            migration.module.upgrade()
-            assert inspect(connection).has_table("tasks", schema=schema)
+        for subject in ("GoogleSub", "googlesub", None, None):
+            connection.execute(insert.values(google_sub=subject))
+    with pytest.raises(IntegrityError, match="uq_users_google_sub"), task_engine.begin() as conn:
+        conn.execute(insert.values(email="changed@example.test", google_sub="GoogleSub"))
+
+
+@pytest.mark.parametrize(
+    ("invalid", "constraint"),
+    [
+        ({"email": "invalido"}, "ck_users_email"),
+        ({"email": "invalid address@example.test"}, "ck_users_email"),
+        ({"display_name": "\t  "}, "ck_users_display_name"),
+        ({"google_sub": ""}, "ck_users_google_sub"),
+        ({"google_sub": "with space"}, "ck_users_google_sub"),
+    ],
+)
+def test_invalid_user_fields_are_rejected(
+    task_engine: Engine, invalid: dict, constraint: str
+) -> None:
+    with pytest.raises(IntegrityError, match=constraint), task_engine.begin() as connection:
+        connection.execute(
+            User.__table__.insert().values(**{"email": "user@example.test", **invalid})
+        )
+
+
+def test_ownership_migration_preserves_and_hides_legacy_tasks(legacy_task_engine: Engine) -> None:
+    migration = get_migration("0003_add_task_ownership")
+    with migration_connection(legacy_task_engine) as connection:
+        original = (
+            connection.execute(
+                text("""
+            INSERT INTO tasks (title, description, priority, due_at)
+            VALUES ('Tarefa legada', 'Preservar', 'alta', '2030-04-10T12:00:00Z')
+            RETURNING *
+        """)
+            )
+            .mappings()
+            .one()
+        )
+        migration.upgrade()
+        after = dict(connection.execute(text("SELECT * FROM tasks")).mappings().one())
+        assert after.pop("owner_id") is None
+        assert after == original
+
+    user = User(email="legacy-review@example.test")
+    with Session(legacy_task_engine, expire_on_commit=False) as session:
+        session.add(user)
+        session.commit()
+    path = f"/tasks/{original['id']}"
+    with TestClient(task_application(legacy_task_engine, user)) as client:
+        assert client.get("/tasks?priority=alta").json() == {
+            "items": [],
+            "total": 0,
+            "page": 1,
+            "page_size": 10,
+        }
+        assert client.get(path).status_code == 404
+        assert client.patch(path, json={"title": "Inacessivel"}).status_code == 404
+        assert client.delete(path).status_code == 404
+
+        # Uma atribuicao explicita ao UUID correto torna a tarefa acessivel ao proprietario.
+        with migration_connection(legacy_task_engine) as connection:
+            connection.execute(
+                text("UPDATE tasks SET owner_id = :owner WHERE id = :id AND owner_id IS NULL"),
+                {"owner": user.id, "id": original["id"]},
+            )
+        assert client.get(path).json()["title"] == original["title"]
+
+    with migration_connection(legacy_task_engine) as connection:
+        migration.downgrade()
+        assert connection.execute(text("SELECT * FROM tasks")).mappings().one() == original
+        migration.upgrade()
+        assert connection.execute(text("SELECT owner_id FROM tasks")).one() == (None,)
+
+
+def test_commit_failure_rolls_back_real_task_mutations(
+    task_client: TestClient, task_engine: Engine
+) -> None:
+    task = create_task(task_client)
+    path = f"/tasks/{task['id']}"
+    with migration_connection(task_engine) as connection:
+        connection.execute(
+            text("""
+            CREATE FUNCTION reject_task_commit() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN
+                RAISE EXCEPTION 'test-only deferred commit failure';
+            END;
+            $$
+        """)
+        )
+        connection.execute(
+            text("""
+            CREATE CONSTRAINT TRIGGER test_task_commit_failure
+            AFTER INSERT OR UPDATE OR DELETE ON tasks DEFERRABLE INITIALLY DEFERRED
+            FOR EACH ROW EXECUTE FUNCTION reject_task_commit()
+        """)
+        )
+
+    responses = [
+        task_client.post("/tasks", json={"title": "Falha no commit de criacao"}),
+        task_client.patch(path, json={"title": "Falha no commit de edicao"}),
+        task_client.delete(path),
+    ]
+    for response in responses:
+        assert response.status_code == 503
+        assert response.json() == {"detail": "Database unavailable"}
+    assert task_client.get(path).json() == task
+    assert task_client.get("/tasks").json()["items"] == [task]
+
+    with migration_connection(task_engine) as connection:
+        connection.execute(text("DROP TRIGGER test_task_commit_failure ON tasks"))
+    assert task_client.delete(path).status_code == 204
