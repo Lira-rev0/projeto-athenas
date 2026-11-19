@@ -12,9 +12,10 @@ export async function taskRequest(path = "", init?: RequestInit): Promise<Respon
   });
 }
 
-export async function listTasks(query: TaskQuery): Promise<TaskPage | null> {
+export async function listTasks(query: TaskQuery): Promise<TaskPage | "authentication-required" | null> {
   try {
     const response = await taskRequest(`?${taskQueryParams(query)}`);
+    if (response.status === 401) return "authentication-required";
     if (!response.ok) return null;
     return (await response.json()) as TaskPage;
   } catch {

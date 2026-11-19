@@ -72,11 +72,11 @@ Frontend → API → regras → persistência → PostgreSQL.
 
 ---
 
-## Fase 3 — Maturidade do fluxo de tarefas e qualidade ✅
+## Fase 3 — Maturidade do fluxo de tarefas e qualidade 🚧
 
 Objetivo: transformar o primeiro vertical slice em um fluxo mais completo e automatizar sua validação.
 
-Entregue:
+Implementação local entregue; publicação, revisão do Pull Request e aprovação da CI remota pendentes. A fase só será encerrada no GitHub após essas verificações.
 
 ### Produto
 
@@ -120,24 +120,26 @@ E2E:
 
 Resultado:
 
-Fluxo principal de tarefas completo e coberto de ponta a ponta. A configuração versionada permite validação automática dos próximos Pull Requests. A execução remota do workflow e a revisão via Pull Request dependem da publicação da branch; implementação local não implica execução no GitHub. A Fase 4 permanece planejada.
+Fluxo principal de tarefas completo e coberto de ponta a ponta na branch `feat/tasks-maturity`. A configuração versionada permite validação automática dos próximos Pull Requests.
 
 ---
 
-## Fase 4 — Identidade e autorização ⏳
+## Fase 4 — Identidade e autorização 🚧
 
 Objetivo: preparar o sistema para dados pertencentes a usuários reais.
 
-Planejado:
+### Fase 4A — Fundação implementada
 
-- entidade de usuário;
-- autenticação;
-- Google OAuth;
-- sessão segura;
-- associação de tarefas a usuários;
-- autorização;
-- proteção das rotas;
-- testes de isolamento entre usuários.
+- Usuário local com UUID e suporte ao `sub` estável do Google.
+- Propriedade obrigatória para novas gravações de tarefas, com preservação das tarefas legadas em isolamento.
+- Autorização por proprietário no CRUD, nos filtros e nos totais paginados.
+- Requisições anônimas recusadas por padrão e isolamento de dois usuários testado em PostgreSQL real.
+
+### Fase 4B — Login e sessão pendentes
+
+- Validar a identidade via Google OpenID Connect e vincular o usuário local por `sub`.
+- Criar e validar a sessão da aplicação e integrá-la ao frontend.
+- Restaurar a cobertura E2E do CRUD com sessões autenticadas em ambiente de teste.
 
 Nenhuma integração com e-mails ou calendários reais deve ocorrer antes desta fase.
 

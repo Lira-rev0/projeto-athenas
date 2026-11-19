@@ -4,10 +4,13 @@ Uma aplicação em desenvolvimento para reunir tarefas, compromissos, mensagens 
 
 O Athenas também é um projeto de portfólio: código legível, decisões justificadas, testes e uma execução local reproduzível têm prioridade sobre complexidade.
 
-## Status: Fase 3 — maturidade do fluxo de tarefas e qualidade
+## Status da Fase 4A — identidade e propriedade de tarefas
 
-- API REST de tarefas com criação, listagem paginada, filtros, detalhe, atualização parcial e exclusão.
-- Interface para criar, editar todos os campos, alterar status e excluir tarefas, com filtros combináveis e paginação na URL.
+Implementação local disponível. A conclusão no GitHub depende da publicação da branch, revisão do Pull Request e aprovação da CI remota.
+
+- API REST de tarefas com criação, filtros, paginação, detalhe, atualização e exclusão por proprietário.
+- Usuários locais com UUID e vínculo futuro com o `sub` do Google. A API exige autenticação e responde `401` enquanto o login estiver pendente.
+- A interface informa que o acesso às tarefas depende da integração com o Google. Os fluxos de tarefas da Fase 3 estão preservados na branch `feat/tasks-maturity`.
 - PostgreSQL em Docker, migrations versionadas e testes reais de persistência.
 - Testes E2E com Playwright e CI com GitHub Actions para backend, frontend e navegação.
 - Endpoints de saúde preservados: `GET /health` e `GET /health/database`.
@@ -71,11 +74,11 @@ O banco recebe um volume persistente. Depois que ele fica disponível, o backend
 
 | Endereço padrão | Resultado esperado |
 | --- | --- |
-| [localhost:3000](http://localhost:3000) | Interface de tarefas do Athenas |
+| [localhost:3000](http://localhost:3000) | Interface do Athenas com aviso de autenticação |
 | [localhost:8000/docs](http://localhost:8000/docs) | Documentação interativa da API |
 | [localhost:8000/health](http://localhost:8000/health) | HTTP 200, `{"status":"ok"}` |
 | [localhost:8000/health/database](http://localhost:8000/health/database) | HTTP 200, `{"status":"ok"}`, após consulta real ao banco |
-| [localhost:8000/tasks](http://localhost:8000/tasks) | HTTP 200, página de tarefas (inicialmente `{"items":[],"total":0,"page":1,"page_size":10}`) |
+| [localhost:8000/tasks](http://localhost:8000/tasks) | HTTP 401, `{"detail":"Authentication required"}` |
 
 Comandos úteis:
 
@@ -128,7 +131,7 @@ uv run ruff format --check .
 uv run alembic upgrade head --sql
 ```
 
-Os testes sem banco verificam saúde, configuração, contratos de tarefas e ciclo da sessão, incluindo falha no commit antes do envio da resposta. Os testes de integração são ignorados por padrão e aparecem como `skipped`, nunca como aprovados.
+Os testes sem banco verificam saúde, configuração, contratos de tarefas, recusa de requisições anônimas e ciclo da sessão, incluindo falha no commit antes do envio da resposta. Os testes de integração são opt-in e aparecem como `skipped` por padrão.
 
 Com o banco disponível e as migrations aplicadas, execute a integração real a partir de `backend`:
 
@@ -144,7 +147,7 @@ Remove-Item Env:ATHENAS_RUN_INTEGRATION
 ATHENAS_RUN_INTEGRATION=1 uv run pytest -m integration
 ```
 
-A integração preserva as verificações de saúde e pgvector da Fase 1 e testa CRUD, edição e limpeza de campos, filtros, paginação, totais, ordenação, validação HTTP, timezone, constraints, commits visíveis por outra conexão e upgrade/downgrade da migration de tarefas. Cada teste de tarefas aplica a migration em um schema temporário com nome único, removido ao final. Não limpa nem modifica tarefas do schema da aplicação. O usuário de banco precisa poder criar schemas, como o usuário local do Compose. Nenhum teste usa SQLite como substituto de PostgreSQL.
+A integração testa o CRUD da Fase 3, a propriedade das tarefas entre dois usuários, filtros e totais por proprietário, constraints, preservação de registros legados e rollback real após falha no commit. Os testes de tarefas aplicam migrations em schemas temporários exclusivos, removidos ao final. O usuário de banco precisa poder criar schemas, como o usuário local do Compose.
 
 No diretório `frontend`:
 
@@ -168,7 +171,9 @@ O primeiro endpoint verifica apenas a API. O segundo executa `SELECT 1` no banco
 
 ### Testes E2E com Playwright
 
-A suíte usa Chromium contra os três serviços reais, incluindo as Server Actions e PostgreSQL. Execute em uma stack dedicada, que pode coexistir com o Compose de desenvolvimento. O override exige Docker Compose 2.24.4 ou superior (`!override`). Na raiz:
+A suíte usa Chromium contra a stack real. Na Fase 4A, o cenário anônimo verifica o `401` da API e o aviso na interface. Os seis cenários de CRUD da Fase 3 aparecem como `skipped` no relatório desta branch, com o motivo registrado no Playwright. Eles voltam a rodar na Fase 4B com uma sessão de teste segura. O commit da Fase 3 mantém a suíte de CRUD executável no fluxo anterior.
+
+Execute em uma stack dedicada, que pode coexistir com o Compose de desenvolvimento. O override exige Docker Compose 2.24.4 ou superior (`!override`). Na raiz:
 
 ```sh
 docker compose --env-file frontend/e2e/compose.env -p athenas-e2e -f compose.yaml -f compose.e2e.yaml up --build --wait
@@ -184,7 +189,7 @@ pnpm test:e2e
 
 No Linux, use `pnpm exec playwright install --with-deps chromium` para instalar também as dependências de sistema do navegador. Não é necessário um container permanente para o Playwright.
 
-Os testes usam roles, labels e expectativas com espera automática, sem sleeps arbitrários. Cobrem carga, criação, edição, limpeza de campos opcionais, filtros combinados, paginação, mudança de status, exclusão e erro de tarefa removida. Cada teste identifica seus próprios dados fictícios e remove somente os dados que criou. Execute uma suíte por vez nessa stack, começando com o banco vazio; a suíte verifica essa condição antes de cada teste. Se uma execução interrompida deixar resíduos, encerre a stack E2E com o comando abaixo e suba-a novamente antes de repetir os testes.
+Os cenários de CRUD preservados cobrem criação, edição, limpeza de campos opcionais, filtros combinados, paginação, mudança de status, exclusão e erro de tarefa removida. A fixture desses cenários usa um banco vazio em stack descartável e remove somente as tarefas fictícias que criou.
 
 Em falhas, consulte `frontend/playwright-report/` e `frontend/test-results/`, incluindo screenshot e trace. Para abrir o relatório, execute `pnpm exec playwright show-report` em `frontend`.
 
@@ -198,7 +203,7 @@ docker compose --env-file frontend/e2e/compose.env -p athenas-e2e -f compose.yam
 
 O workflow `.github/workflows/ci.yml` executa em Pull Requests e pushes para `main`, com jobs separados:
 
-- **Backend:** Python 3.13, `uv sync --locked`, pytest sem banco, Ruff e formatação, migrations e testes de integração contra PostgreSQL 17 com pgvector real.
+- **Backend:** Python 3.13, `uv sync --locked`, pytest sem banco, Ruff e formatação, migrations, `alembic check` e testes de integração contra PostgreSQL 17 com pgvector real.
 - **Frontend:** Node.js 24, `pnpm install --frozen-lockfile`, lint, typecheck e build de produção.
 - **E2E:** a mesma stack Compose isolada, Chromium e suíte Playwright. Publica relatórios, traces e logs para diagnóstico; encerra a stack ao final.
 
@@ -221,12 +226,14 @@ Os timestamps usam `TIMESTAMP WITH TIME ZONE` no PostgreSQL: preservam o instant
 | Endpoint | Resultado |
 | --- | --- |
 | `POST /tasks` | Cria tarefa; HTTP 201 |
-| `GET /tasks` | Página por `created_at DESC, id DESC`; filtros opcionais `status` e `priority` combináveis |
+| `GET /tasks` | Página do proprietário por `created_at DESC, id DESC`, com filtros combináveis `status` e `priority` |
 | `GET /tasks/{task_id}` | Retorna uma tarefa; HTTP 200 ou 404 |
 | `PATCH /tasks/{task_id}` | Atualização parcial; HTTP 200 ou 404 |
 | `DELETE /tasks/{task_id}` | Exclusão definitiva; HTTP 204 sem corpo ou 404 |
 
-No PATCH, campos omitidos são preservados; `description` e `due_at` aceitam `null` para limpeza. `title`, `status` e `priority` não aceitam `null`. Um objeto vazio (`{}`) não altera a tarefa nem `updated_at`; atualizações com campos editáveis atualizam o timestamp. Campos desconhecidos ou somente de leitura são rejeitados. Validações inválidas retornam 422; falhas de persistência retornam 503 com mensagem sanitizada. Não há autenticação nesta fase.
+Todas as operações exigem identidade autenticada. A criação usa o UUID dessa identidade e `owner_id` fica fora dos contratos de escrita e leitura. Tarefas alheias, legadas sem proprietário ou inexistentes retornam a mesma resposta `404` em detalhe, edição e exclusão. Nesta branch, a autenticação está fechada por padrão e requisições anônimas retornam `401`.
+
+No PATCH, campos omitidos são preservados. `description` e `due_at` aceitam `null` para limpeza. `title`, `status` e `priority` exigem valores concretos. Um objeto vazio (`{}`) preserva a tarefa e `updated_at`. Atualizações com campos editáveis renovam o timestamp. Campos desconhecidos, campos somente de leitura e valores inválidos retornam `422`. Falhas de persistência retornam `503` com mensagem sanitizada.
 
 ### Paginação e filtros
 
@@ -236,30 +243,13 @@ No PATCH, campos omitidos são preservados; `description` e `due_at` aceitam `nu
 {"items": [], "total": 0, "page": 1, "page_size": 10}
 ```
 
-`items` contém as tarefas da página e `total` conta todas as tarefas que atendem aos filtros, antes do recorte. Uma página além do total retorna `items: []`, preservando o número solicitado e o total. O número de páginas pode ser calculado por `ceil(total / page_size)`.
-
-**Mudança de contrato da Fase 3:** a resposta deixou de ser uma lista simples e passou a ser este objeto. Consumidores devem ler `items` e os metadados. Os demais endpoints permanecem iguais; não há nova migration.
+`items` contém as tarefas da página e `total` conta as tarefas do proprietário que atendem aos filtros, antes do recorte. Uma página além do total retorna `items: []`, preservando o número solicitado e o total. O número de páginas pode ser calculado por `ceil(total / page_size)`.
 
 A consulta usa `LIMIT` e `OFFSET`, com desempate por UUID para manter a ordem determinística. É uma escolha simples para o volume atual. Inserções e exclusões concorrentes podem deslocar itens entre páginas; não há snapshot de navegação nem paginação por cursor.
 
-Exemplo com dados fictícios no PowerShell:
-
-```powershell
-$body = @{
-    title = "Preparar demonstracao do Athenas"
-    description = "Revisar o fluxo com dados ficticios"
-    priority = "alta"
-    due_at = "2030-10-15T14:30:00-03:00"
-} | ConvertTo-Json
-$task = Invoke-RestMethod http://localhost:8000/tasks -Method Post -ContentType 'application/json' -Body $body
-Invoke-RestMethod "http://localhost:8000/tasks?status=pendente&priority=alta&page=1&page_size=10"
-Invoke-RestMethod "http://localhost:8000/tasks/$($task.id)" -Method Patch -ContentType 'application/json' -Body '{"status":"concluida"}'
-Invoke-RestMethod "http://localhost:8000/tasks/$($task.id)" -Method Delete
-```
-
 ### Interface atual
 
-A página carrega a lista no servidor Next.js. O formulário permite criar tarefas com descrição, prioridade e prazo. Cada tarefa permite editar título, descrição, prioridade, prazo e status, limpar campos opcionais, mudar status rapidamente ou confirmar exclusão. A edição envia somente os campos alterados pelo PATCH existente.
+A página consulta a API no servidor Next.js. Quando a API devolve `401`, a interface informa o bloqueio e oculta os controles de tarefas. A integração de login ainda está pendente. Os componentes da Fase 3 preservam o formulário, a edição parcial, os filtros e a paginação para o próximo incremento.
 
 Status, prioridade, página e tamanho da página são representados por search params. Os filtros podem ser combinados ou removidos; trocar filtros reinicia a navegação na primeira página. Reload e voltar/avançar preservam a consulta. Os controles indicam a página atual e os limites da lista; páginas que deixam de existir após uma alteração são ajustadas para a última página disponível.
 
@@ -278,11 +268,13 @@ uv run alembic revision --autogenerate -m "describe schema change"
 uv run alembic check
 ```
 
-O modelo `Task` herda de `app.db.base.Base` e é importado em `migrations/env.py` para descoberta pelo Alembic. Novos modelos devem seguir esse fluxo. Sempre revise uma migration gerada antes de aplicá-la. Não usamos `create_all()`.
+Os modelos `Task` e `User` herdam de `app.db.base.Base` e são importados em `migrations/env.py` para descoberta pelo Alembic. Novos modelos devem seguir esse fluxo. Sempre revise uma migration gerada antes de aplicá-la.
 
 A migration inicial cria apenas a extensão `vector`. O Alembic mantém sua tabela de controle `alembic_version`. O rollback remove a extensão sem `CASCADE`, de modo que objetos dependentes futuros impeçam a remoção acidental.
 
 `0002_create_tasks` cria a tabela `tasks`, com UUID, limites de texto e constraints para título, status e prioridade. Seu downgrade remove somente essa tabela e seus dados; não altera a migration `0001_enable_vector` nem a extensão. A suíte valida esse downgrade exclusivamente em schemas temporários.
+
+`0003_add_task_ownership` cria `users` e adiciona `tasks.owner_id`, uma chave estrangeira para o UUID do usuário. A migration preserva as tarefas antigas com proprietário nulo. A API as mantém inacessíveis até uma atribuição administrativa explícita, após verificação da titularidade. O downgrade remove usuários e vínculos e preserva as demais colunas das tarefas. Teste a reversão apenas em dados descartáveis. [Regras e transição legada](docs/architecture.md#dados-legados).
 
 ## Estrutura principal
 
@@ -293,7 +285,7 @@ projeto-athenas/
 │   │   ├── api/routes/        # health.py e tasks.py
 │   │   ├── core/config.py
 │   │   ├── db/                # Base, engine e sessão por request
-│   │   ├── models/task.py     # Persistência SQLAlchemy e enums
+│   │   ├── models/            # Usuários, tarefas e enums
 │   │   ├── schemas/task.py    # Contratos Pydantic
 │   │   ├── services/tasks.py  # Operações de tarefas
 │   │   └── main.py
@@ -325,8 +317,5 @@ As regras permanentes de contribuição estão em [AGENTS.md](AGENTS.md). Arquiv
 
 ## Próximos passos planejados
 
-1. Revisar a Fase 3 e acompanhar a primeira execução remota da CI no próximo Pull Request.
-2. Planejar autenticação e autorização antes de conectar dados pessoais ou corporativos.
-3. Integrar gradualmente Google OAuth, Gmail, Calendar, Chat e OpenAI.
-
-Integrações, RAG, embeddings e automações inteligentes pertencem a etapas futuras. Esta fase não inclui autenticação real, filas, Redis, microserviços ou Kubernetes.
+1. Integrar Google OpenID Connect, criar a sessão da aplicação e restaurar os testes E2E autenticados.
+2. Integrar gradualmente Google Calendar, Gmail, Chat e OpenAI após a validação do login e do isolamento.

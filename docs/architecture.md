@@ -1,4 +1,4 @@
-# Arquitetura do Athenas — Fase 3
+# Arquitetura do Athenas — Fase 4A
 
 ## Visão geral
 
@@ -7,10 +7,10 @@ Monorepo com uma aplicação web Next.js, uma API FastAPI e PostgreSQL em Docker
 ```mermaid
 flowchart LR
     User[Navegador] -->|HTTP| Web[Next.js / React]
-    Web -->|Saúde e CRUD de tarefas no servidor| API[FastAPI]
+    Web -->|Saúde e tarefas no servidor| API[FastAPI]
     API -->|SQLAlchemy + Psycopg| DB[(PostgreSQL / pgvector)]
     Migration[Alembic] -->|Versiona o schema| DB
-    API -. Futuro: acesso autorizado .-> Google[Google APIs]
+    API -. Próximo incremento .-> Google[Google OpenID Connect]
     API -. Futuro .-> OpenAI[OpenAI]
 ```
 
@@ -18,7 +18,7 @@ As ligações tracejadas são planejamento, sem clientes ou credenciais implemen
 
 ## Frontend
 
-Next.js App Router, React e TypeScript em modo estrito, executados com Node.js 24. A página inicial lista tarefas e permite criar, editar todos os campos, mudar status e excluir, preservando a identidade visual da fundação. CSS simples e fontes do sistema evitam bibliotecas de UI e downloads de fontes.
+Next.js App Router, React e TypeScript em modo estrito, executados com Node.js 24. A página inicial trata `401` como autenticação necessária e oculta os controles de tarefas enquanto o login estiver pendente. Os componentes da Fase 3 preservam criação, edição, mudanças de status e exclusão para o fluxo autenticado. A interface usa CSS e fontes do sistema.
 
 As consultas de saúde e tarefas ocorrem no servidor, sem cache e com timeout. Server Actions enviam as mutações à API e revalidam a página após sucesso. Componentes interativos tratam formulário, estado pendente, mensagens e alteração de status. O frontend permanece acessível quando a API está indisponível, distinguindo falha de carga de lista vazia sem expor detalhes internos. O indicador `/health` não comprova a saúde do banco; existe um endpoint específico para isso.
 
@@ -36,9 +36,11 @@ FastAPI organiza a aplicação em:
 
 - `app/main.py`: criação da aplicação e ciclo de vida do engine.
 - `app/api/routes`: endpoints HTTP de saúde e tarefas, códigos de resposta e tradução de ausência para 404.
+- `app/api/auth.py`: dependência de identidade exigida pelas rotas de tarefas.
 - `app/core/config.py`: configuração validada com Pydantic Settings.
 - `app/db`: engine, sessão por request e metadata usado pelo Alembic.
 - `app/models/task.py`: persistência SQLAlchemy da tarefa e enums explícitos.
+- `app/models/user.py`: usuário local e vínculo com a identidade estável do Google.
 - `app/schemas/task.py`: contratos de criação, atualização, leitura e página com Pydantic.
 - `app/services/tasks.py`: operações de criação, busca, filtros, paginação, atualização parcial e exclusão.
 
@@ -52,9 +54,17 @@ Cada request de tarefas recebe uma sessão e uma transação. A dependency usa `
 
 O domínio usa UUID, título obrigatório de até 200 caracteres, descrição opcional de até 5.000, quatro status e quatro prioridades. Não existem transições artificiais entre status. Campos omitidos em PATCH permanecem intactos, enquanto `null` limpa somente descrição e prazo. Campos somente de leitura são rejeitados.
 
-`GET /tasks` retorna `{items, total, page, page_size}`. A Fase 3 substitui a lista simples por esse contrato paginado, adotado também pelo frontend. `page` começa em 1 e aceita até 2.147.483.647; `page_size` tem padrão 10 e limite de 1 a 100. Filtros opcionais de status e prioridade se aplicam à contagem e aos itens. O serviço executa `COUNT` e busca com `LIMIT/OFFSET`, ordenada por `created_at DESC, id DESC`. Páginas sem resultados mantêm o total e retornam itens vazios; parâmetros inválidos recebem 422.
+`GET /tasks` retorna `{items, total, page, page_size}`. `page` começa em 1 e aceita até 2.147.483.647. `page_size` tem padrão 10 e limite de 1 a 100. O serviço usa o mesmo escopo de proprietário e filtros de status e prioridade no `COUNT` e na busca com `LIMIT/OFFSET`, ordenada por `created_at DESC, id DESC`. Páginas sem resultados mantêm o total e retornam itens vazios. Parâmetros inválidos recebem `422`.
 
-Offset atende ao volume desta fase sem adicionar cursores ou infraestrutura. A ordem é determinística, mas alterações concorrentes podem deslocar itens entre páginas; contagem e busca usam o isolamento padrão do PostgreSQL, sem promessa de snapshot compartilhado. Não houve mudança de schema ou migration.
+Offset atende ao volume desta fase. A ordem é determinística, mas alterações concorrentes podem deslocar itens entre páginas. A contagem e a busca usam o isolamento padrão do PostgreSQL, com um snapshot por instrução.
+
+### Identidade e autorização
+
+`get_current_user` é a dependência central de todas as rotas `/tasks`. Seu contrato é fornecer o `User` local de uma identidade verificada. Nesta fase a dependência sempre devolve `401` e encerra a requisição antes de abrir a sessão de tarefas. O código em execução não lê UUIDs, cabeçalhos ou cookies como prova de identidade. Apenas os testes Python substituem a dependência, em instâncias `create_app()` separadas que executam no processo de teste. `/health` e `/health/database` continuam públicos.
+
+Todo serviço de tarefas recebe o UUID local do usuário. A criação grava `owner_id` a partir desse UUID. Os schemas Pydantic rejeitam `owner_id` ou `user_id` no corpo das gravações. Listagens, filtros e contagem usam o predicado de proprietário. Detalhe, edição e exclusão buscam pelo par `(id, owner_id)` e retornam o mesmo `404` para tarefas alheias, sem dono ou inexistentes. Edição e exclusão bloqueiam a linha encontrada até o fim da transação para manter a titularidade verificada durante a escrita.
+
+O isolamento é aplicado pelo backend nas consultas SQLAlchemy. As constraints do banco garantem integridade referencial e propriedade em gravações. Processos com acesso SQL direto devem ter privilégios controlados. A Fase 4B deverá verificar a identidade do Google e a sessão local antes de satisfazer a dependência e permitir o acesso pelo navegador.
 
 ## PostgreSQL, pgvector e migrations
 
@@ -62,9 +72,29 @@ PostgreSQL 17 usa a [imagem do pgvector](https://github.com/pgvector/pgvector), 
 
 Alembic é o responsável pelas mudanças no banco. A primeira migration permanece intacta e habilita `vector`. A segunda cria `tasks`: UUID, textos limitados, enums representados como `VARCHAR` com `CHECK` e datas `TIMESTAMP WITH TIME ZONE`. A opção por constraints mantém o pequeno conjunto explícito sem exigir o ciclo de vida de tipos ENUM nativos. O prazo aceita nulo; criação e atualização possuem defaults de banco, e a atualização pela aplicação renova `updated_at`. Não há trigger para alterações SQL externas.
 
-O modelo é importado pelo ambiente Alembic para descoberta no autogenerate. A aplicação não chama `create_all()`. O downgrade de `0002` remove somente `tasks`; não altera a extensão. Não há uso funcional de vetores, embeddings ou novas entidades.
+Os modelos são importados pelo ambiente Alembic para descoberta no autogenerate. O downgrade de `0002` remove somente `tasks`. O pgvector permanece habilitado para uso futuro.
 
-Os testes sem banco validam contratos e gerenciamento da sessão. Testes de integração opt-in (`ATHENAS_RUN_INTEGRATION=1`) usam PostgreSQL real e aplicam a migration de tarefas em schemas temporários exclusivos por teste. A dependency de engine aponta para o schema isolado via `schema_translate_map`, mantendo sessões e commits reais. Assim é possível testar lista vazia, persistência por outra conexão, constraints e downgrade sem apagar dados de desenvolvimento. Os testes existentes de saúde e extensão continuam usando o banco configurado.
+A revisão `0003_add_task_ownership` cria `users` e vincula as tarefas ao UUID local com `tasks.owner_id → users.id`. A relação é de um usuário para várias tarefas. A FK usa `ON DELETE RESTRICT` para impedir a exclusão de usuários com tarefas. O índice composto `(owner_id, created_at DESC, id DESC)` atende ao escopo e à ordenação da listagem.
+
+| Campo de `users` | Regra |
+| --- | --- |
+| `id` | Chave primária UUID gerada automaticamente |
+| `email` | Obrigatório, até 254 caracteres, com uma arroba e sem espaços. É um atributo de perfil mutável e pode se repetir |
+| `display_name` | Opcional, até 200 caracteres e com ao menos um caractere não branco quando presente |
+| `google_sub` | Opcional até a vinculação. ASCII imprimível sem espaços, até 255 caracteres. Unicidade indexada e sensível a maiúsculas e minúsculas |
+| `created_at`, `updated_at` | Timestamps com timezone, defaults no banco e atualização de `updated_at` em gravações pelo SQLAlchemy |
+
+O Google é o provedor planejado. Após a validação OpenID Connect, o `sub` identifica a conta local e o e-mail serve como dado de perfil. A aplicação não armazena senhas nem aceita vínculo por coincidência de e-mail.
+
+### Dados legados
+
+Ao atualizar de `0002`, o banco preserva conteúdo, UUIDs e timestamps das tarefas existentes, com `owner_id` nulo. A coluna aceita nulo no schema para acomodar essas linhas. O PostgreSQL aplica `CHECK (owner_id IS NOT NULL) NOT VALID` a novas inserções e atualizações, sem validar retrospectivamente as linhas antigas. Um banco novo segue a mesma regra e começa sem tarefas legadas.
+
+Qualquer atribuição futura deve ser feita por um operador, após verificar a titularidade, em uma transação que atualize somente os UUIDs confirmados com `owner_id IS NULL` para o UUID local verificado. Linhas cuja titularidade for desconhecida ficam preservadas e inacessíveis pela API. Depois de resolver todas as linhas legadas, uma migration futura poderá validar a constraint e converter a coluna em `NOT NULL`.
+
+O downgrade de `0003` preserva as colunas da Fase 3 e remove `users`, os vínculos de propriedade e suas constraints. A reversão é testada somente em ambiente descartável. Ao retornar à aplicação da Fase 3, vale a regra de acesso global daquela versão.
+
+Os testes sem banco validam autenticação obrigatória, contratos e gerenciamento da sessão. A integração opt-in (`ATHENAS_RUN_INTEGRATION=1`) aplica as migrations em schemas temporários no PostgreSQL real e aponta a engine para o schema via `schema_translate_map`. Ela exercita duas identidades fictícias, filtros e totais por proprietário, rollback da transação quando o PostgreSQL falha no commit e upgrade/downgrade com dados legados. Os testes de saúde e extensão usam o banco configurado.
 
 As credenciais vêm do ambiente, com exemplos fictícios. A URL de conexão é construída por `URL.create`, que trata caracteres especiais. A senha usa `SecretStr` para não aparecer na representação da configuração.
 
@@ -92,10 +122,10 @@ API do ESLint 10; a atualização depende dessa compatibilidade.
 
 ## Testes de navegador e CI
 
-Playwright testa a aplicação de produção em Chromium, passando pelo servidor Next.js, Server Actions, API e PostgreSQL. Os cenários usam seletores acessíveis, expectativas com espera automática e dados fictícios identificados por teste. O ambiente E2E usa o mesmo `compose.yaml` com `compose.e2e.yaml`, projeto `athenas-e2e`, portas próprias e volume isolado. O arquivo `frontend/e2e/compose.env` fornece valores fictícios explícitos para a interpolação, sem depender das credenciais locais. A limpeza remove apenas os dados criados pela suíte e, ao encerrar a stack, o volume do projeto de testes. Não há endpoint de limpeza na API nem serviço permanente de testes no Compose.
+Playwright executa um cenário anônimo em Chromium contra a aplicação de produção. Ele verifica o `401` da API e o estado da página inicial. Os seis cenários de CRUD aparecem como `skipped` até a integração de uma sessão de teste segura na Fase 4B. Os cenários e fixtures permanecem versionados, e a branch `feat/tasks-maturity` conserva a execução original. O ambiente E2E usa `compose.e2e.yaml`, projeto `athenas-e2e`, portas próprias e volume isolado. `frontend/e2e/compose.env` fornece valores fictícios para a stack.
 
-O workflow `.github/workflows/ci.yml` tem jobs independentes para backend, frontend e E2E, executados em Pull Requests e pushes para `main`. Backend valida pytest sem banco, Ruff, formatação e integração real com PostgreSQL 17/pgvector após migrations. Frontend valida instalação pelo lockfile, ESLint, TypeScript e build. E2E sobe a stack de testes, instala Chromium, executa a suíte e publica diagnósticos de falha. Todos usam configurações fictícias; não exigem secrets nem fazem deploy.
+O workflow `.github/workflows/ci.yml` tem jobs independentes para backend, frontend e E2E, executados em Pull Requests e pushes para `main`. Backend valida pytest sem banco, Ruff, formatação, divergências entre models e migrations com `alembic check` e integração real com PostgreSQL 17/pgvector após migrations. Frontend valida instalação pelo lockfile, ESLint, TypeScript e build. E2E sobe a stack de testes, instala Chromium, executa a suíte e publica diagnósticos de falha. Todos usam configurações fictícias; não exigem secrets nem fazem deploy.
 
 ## Evolução prevista
 
-A próxima evolução é identidade e autorização, após revisão da Fase 3 e validação remota da CI. Autenticação e autorização deverão preceder integrações com dados reais. Google OAuth, Gmail, Calendar, Chat, OpenAI e eventual RAG serão adicionados em fases futuras, com escopo e permissões explícitos. Não há infraestrutura para esses recursos nesta fase.
+A Fase 4B conecta Google OpenID Connect, provisiona ou encontra o usuário por `sub`, estabelece uma sessão segura e restaura a cobertura de navegador autenticada. As integrações Google Workspace e OpenAI vêm depois da autenticação e da validação de acesso aos dados.

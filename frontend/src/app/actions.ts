@@ -10,6 +10,7 @@ function failure(message: string): TaskActionState {
 }
 
 function responseError(status: number, fallback: string): TaskActionState {
+  if (status === 401) return failure("É necessário autenticar-se para acessar suas tarefas.");
   if (status === 404) return failure("Esta tarefa não existe mais. Atualize a lista.");
   if (status === 422) return failure("Confira os campos informados e tente novamente.");
   return failure(fallback);
