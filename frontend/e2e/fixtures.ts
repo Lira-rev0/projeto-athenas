@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { test as base, expect, type APIRequestContext } from "@playwright/test";
+import { test as base, expect, type APIRequestContext, type Page } from "@playwright/test";
 
 import type { Task, TaskPriority, TaskStatus } from "../src/lib/tasks";
 
@@ -17,13 +17,26 @@ type TaskFixtures = {
   create: (title: string, input?: TaskInput) => Promise<Task>;
 };
 
+export const webOrigin = "http://127.0.0.1:3300";
+export const apiOrigin = "http://127.0.0.1:8300";
+
+export async function signIn(page: Page) {
+  await page.goto("/login");
+  const provider = page.waitForRequest("http://localhost:8300/_oidc/authorize?*");
+  await page.getByRole("button", { name: "Entrar com Google" }).click();
+  await provider;
+  await expect(page.getByRole("button", { name: "Sair", exact: true })).toBeVisible();
+}
+
 export const test = base.extend<{ tasks: TaskFixtures }>({
-  tasks: async ({ playwright }, runTest) => {
+  tasks: async ({ page, playwright }, runTest) => {
+    await signIn(page);
     const api = await playwright.request.newContext({
-      baseURL: "http://127.0.0.1:8300",
+      baseURL: apiOrigin,
+      storageState: await page.context().storageState(),
       // Browser flows can outlast Uvicorn's keep-alive timeout. Do not reuse
       // an idle setup connection during cleanup through Docker's port mapping.
-      extraHTTPHeaders: { Connection: "close" },
+      extraHTTPHeaders: { Connection: "close", Origin: webOrigin },
     });
     const prefix = `E2E ${randomUUID()} `;
     const ids = new Set<string>();

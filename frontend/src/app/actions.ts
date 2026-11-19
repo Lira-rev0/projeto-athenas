@@ -1,7 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 
+import { requireSession } from "@/lib/auth";
 import { taskRequest } from "@/lib/task-api";
 import { taskPriorities, taskStatuses, type TaskActionState } from "@/lib/tasks";
 
@@ -10,7 +12,8 @@ function failure(message: string): TaskActionState {
 }
 
 function responseError(status: number, fallback: string): TaskActionState {
-  if (status === 401) return failure("É necessário autenticar-se para acessar suas tarefas.");
+  if (status === 401) redirect("/login?erro=sessao");
+  if (status === 403) return failure("Atualize a página e tente novamente.");
   if (status === 404) return failure("Esta tarefa não existe mais. Atualize a lista.");
   if (status === 422) return failure("Confira os campos informados e tente novamente.");
   return failure(fallback);
@@ -51,23 +54,25 @@ export async function createTask(
   _previous: TaskActionState,
   formData: FormData,
 ): Promise<TaskActionState> {
+  await requireSession();
   const { fields, error } = readTaskFields(formData);
   if (error) return failure(error);
   if (!fields.title) {
     return failure("Informe um título entre 1 e 200 caracteres, além de espaços.");
   }
 
+  let response: Response;
   try {
-    const response = await taskRequest("", {
+    response = await taskRequest("", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(fields),
     });
-    if (!response.ok) {
-      return responseError(response.status, "Não foi possível criar a tarefa. Tente novamente.");
-    }
   } catch {
     return failure("Não foi possível confirmar a criação. Atualize a lista antes de tentar novamente.");
+  }
+  if (!response.ok) {
+    return responseError(response.status, "Não foi possível criar a tarefa. Tente novamente.");
   }
 
   revalidatePath("/");
@@ -78,6 +83,7 @@ export async function updateTask(
   _previous: TaskActionState,
   formData: FormData,
 ): Promise<TaskActionState> {
+  await requireSession();
   const id = String(formData.get("task_id") ?? "");
   const operation = String(formData.get("operation") ?? "");
 
@@ -92,24 +98,25 @@ export async function updateTask(
     return { status: "success", message: "Nenhuma alteração para salvar." };
   }
 
+  let response: Response;
   try {
-    const response = await taskRequest(`/${id}`, {
+    response = await taskRequest(`/${id}`, {
       method: operation === "delete" ? "DELETE" : "PATCH",
       ...(operation !== "delete" && {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(operation === "status" ? { status: fields.status } : fields),
       }),
     });
-    if (!response.ok) {
-      return responseError(
-        response.status,
-        operation === "delete"
-          ? "Não foi possível excluir a tarefa. Tente novamente."
-          : "Não foi possível atualizar a tarefa. Tente novamente.",
-      );
-    }
   } catch {
     return failure("Não foi possível confirmar a alteração. Atualize a lista e tente novamente.");
+  }
+  if (!response.ok) {
+    return responseError(
+      response.status,
+      operation === "delete"
+        ? "Não foi possível excluir a tarefa. Tente novamente."
+        : "Não foi possível atualizar a tarefa. Tente novamente.",
+    );
   }
 
   revalidatePath("/");

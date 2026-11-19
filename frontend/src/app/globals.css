@@ -14,7 +14,13 @@ a { color: inherit; }
 .masthead { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 30px 0; border-bottom: 1px solid var(--line); }
 .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; font-size: 15px; font-weight: 700; letter-spacing: 0.16em; }
 .brand-mark { display: grid; place-items: center; width: 34px; height: 38px; background: var(--ink); color: white; border-radius: 7px 7px 18px 7px; font-family: Georgia, serif; font-size: 25px; letter-spacing: 0; }
-.phase { font-size: 12px; color: var(--muted); }
+.account { display: flex; align-items: center; gap: 16px; min-width: 0; }
+.account-profile { display: grid; gap: 4px; text-align: right; overflow-wrap: anywhere; font-size: 13px; }
+.account-profile span { color: var(--muted); }
+.login-panel { max-width: 570px; margin: clamp(38px, 9vh, 96px) auto; padding: clamp(24px, 5vw, 44px); }
+.login-panel h1 { font-size: clamp(32px, 5vw, 44px); }
+.login-panel form { margin-top: 24px; }
+.login-panel form button { justify-content: center; }
 .intro { padding: 58px 0 42px; max-width: 800px; }
 .eyebrow { margin: 0 0 16px; color: var(--accent); font-size: 10px; font-weight: 700; letter-spacing: 0.15em; }
 h1 { margin: 0; font-size: clamp(36px, 5vw, 54px); line-height: 1.1; letter-spacing: -0.045em; font-weight: 500; }
@@ -115,7 +121,7 @@ footer p { margin: 0; text-align: right; max-width: 450px; }
 @media (max-width: 720px) {
   .shell { padding: 0 22px; }
   .masthead { padding: 22px 0; }
-  .phase { max-width: 90px; text-align: right; line-height: 1.5; }
+  .account { gap: 10px; }
   .intro { padding: 42px 0 30px; }
   .lead { font-size: 15px; }
   .workspace { grid-template-columns: minmax(0, 1fr); gap: 22px; }
@@ -127,6 +133,8 @@ footer p { margin: 0; text-align: right; max-width: 450px; }
 
 @media (max-width: 360px) {
   .shell { padding: 0 16px; }
+  .masthead:has(.account) { flex-wrap: wrap; }
+  .account-profile { text-align: left; }
   .create-panel, .tasks-panel { padding: 18px; }
   .panel-heading { flex-direction: column; align-items: flex-start; }
   .task-actions form { flex-wrap: wrap; }

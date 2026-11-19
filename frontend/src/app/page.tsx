@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
+import { AuthForm } from "@/app/auth-form";
 import { CreateTaskForm, TaskList } from "@/app/task-workspace";
+import { requireSession } from "@/lib/auth";
 import { isApiHealthy } from "@/lib/health";
 import { listTasks } from "@/lib/task-api";
 import { taskListHref, taskPriorities, taskStatuses, type TaskQuery } from "@/lib/tasks";
@@ -13,7 +15,7 @@ export default async function Home({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const params = await searchParams;
+  const [user, params] = await Promise.all([requireSession(), searchParams]);
   const page = Number(params.page);
   const pageSize = Number(params.page_size);
   const query: TaskQuery = {
@@ -22,9 +24,8 @@ export default async function Home({
     ...(typeof params.status === "string" && Object.hasOwn(taskStatuses, params.status) && { status: params.status as TaskQuery["status"] }),
     ...(typeof params.priority === "string" && Object.hasOwn(taskPriorities, params.priority) && { priority: params.priority as TaskQuery["priority"] }),
   };
-  const [apiHealthy, result] = await Promise.all([isApiHealthy(), listTasks(query)]);
-  const authenticationRequired = result === "authentication-required";
-  const tasks = authenticationRequired ? null : result;
+  const [apiHealthy, tasks] = await Promise.all([isApiHealthy(), listTasks(query)]);
+  if (tasks === "authentication-required") redirect("/login?erro=sessao");
   if (tasks) {
     const lastPage = Math.max(1, Math.ceil(tasks.total / tasks.page_size));
     // Deletion or a status/priority change may remove the last item of a page.
@@ -38,7 +39,13 @@ export default async function Home({
           <span className="brand-mark" aria-hidden="true">A</span>
           ATHENAS
         </Link>
-        <span className="phase">Fase 4A · Identidade</span>
+        <div className="account">
+          <div className="account-profile">
+            {user.display_name && <strong>{user.display_name}</strong>}
+            <span>{user.email}</span>
+          </div>
+          <AuthForm action="/auth/logout" label="Sair" pendingLabel="Saindo…" />
+        </div>
       </header>
 
       <section className="intro" aria-labelledby="intro-title">
@@ -47,17 +54,13 @@ export default async function Home({
         <p className="lead">Tire as pendências da cabeça. Reúna suas tarefas, defina prioridades e acompanhe cada próximo passo.</p>
       </section>
 
-      {authenticationRequired ? (
-        <section className="tasks-panel" aria-labelledby="authentication-title">
-          <h2 id="authentication-title">Autenticação necessária</h2>
-          <p className="panel-description">O acesso às tarefas ficará disponível após a integração com o Google.</p>
-        </section>
-      ) : (
-        <div className="workspace">
-          <CreateTaskForm />
-          <TaskList tasks={tasks} query={query} />
-        </div>
+      {params.erro === "saida" && (
+        <p className="feedback error" role="alert">Não foi possível encerrar sua sessão. Tente sair novamente.</p>
       )}
+      <div className="workspace">
+        <CreateTaskForm />
+        <TaskList tasks={tasks} query={query} />
+      </div>
 
       <footer>
         <div className="api-status" title="A verificação da API não inclui o banco de dados.">

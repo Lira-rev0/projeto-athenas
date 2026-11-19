@@ -18,6 +18,14 @@ services:
       POSTGRES_DB: athenas_e2e
       POSTGRES_USER: athenas_e2e
       POSTGRES_PASSWORD: fictional-e2e-password
+      WEB_ORIGIN: http://127.0.0.1:3300
+      GOOGLE_CLIENT_ID: fictional-e2e-client
+      GOOGLE_CLIENT_SECRET: fictional-e2e-secret
+      SESSION_MAX_AGE: 28800
+    # The production image excludes tests. Only this override mounts and runs the simulator.
+    command: ["sh", "-c", "alembic upgrade head && exec uvicorn e2e_oidc:app --host 0.0.0.0 --port 8000 --no-access-log"]
+    volumes:
+      - ./backend/tests/e2e_oidc.py:/app/e2e_oidc.py:ro
     ports: !override
       - "127.0.0.1:8300:8000"
 

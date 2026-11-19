@@ -2,7 +2,6 @@ import { type Page } from "@playwright/test";
 
 import { expect, test } from "./fixtures";
 
-test.skip(() => true, "Bloqueado na Fase 4A. O CRUD via navegador exige uma sessão autenticada, prevista para a Fase 4B.");
 
 function taskCard(page: Page, title: string) {
   return page.getByRole("article").filter({
