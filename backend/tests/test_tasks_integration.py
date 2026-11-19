@@ -118,13 +118,19 @@ def test_create_preserves_due_instant(task_client: TestClient) -> None:
 )
 def test_invalid_creation_does_not_persist(task_client: TestClient, payload: dict) -> None:
     assert task_client.post("/tasks", json=payload).status_code == 422
-    assert task_client.get("/tasks").json() == []
+    assert task_client.get("/tasks").json() == {"items": [], "total": 0, "page": 1, "page_size": 10}
 
 
 def test_empty_list(task_client: TestClient) -> None:
     response = task_client.get("/tasks")
     assert response.status_code == 200
-    assert response.json() == []
+    assert response.json() == {"items": [], "total": 0, "page": 1, "page_size": 10}
+    assert task_client.get("/tasks?page=3&page_size=2").json() == {
+        "items": [],
+        "total": 0,
+        "page": 3,
+        "page_size": 2,
+    }
 
 
 def test_list_order_and_combined_filters(task_client: TestClient, task_engine: Engine) -> None:
@@ -132,17 +138,29 @@ def test_list_order_and_combined_filters(task_client: TestClient, task_engine: E
     second = create_task(task_client, status="em_andamento", priority="alta")
     third = create_task(task_client, priority="baixa")
     tasks = task_client.get("/tasks").json()
-    assert [task["id"] for task in tasks] == [third["id"], second["id"], first["id"]]
-    assert [task["id"] for task in task_client.get("/tasks?status=pendente").json()] == [
+    assert tasks["total"] == 3
+    assert [task["id"] for task in tasks["items"]] == [third["id"], second["id"], first["id"]]
+    pending = task_client.get("/tasks?status=pendente").json()
+    assert pending["total"] == 2
+    assert [task["id"] for task in pending["items"]] == [
         third["id"],
         first["id"],
     ]
-    assert [task["id"] for task in task_client.get("/tasks?priority=alta").json()] == [
+    high_priority = task_client.get("/tasks?priority=alta").json()
+    assert high_priority["total"] == 2
+    assert [task["id"] for task in high_priority["items"]] == [
         second["id"],
         first["id"],
     ]
     filtered = task_client.get("/tasks?status=em_andamento&priority=alta")
-    assert [task["id"] for task in filtered.json()] == [second["id"]]
+    assert filtered.json()["total"] == 1
+    assert [task["id"] for task in filtered.json()["items"]] == [second["id"]]
+    assert task_client.get("/tasks?status=em_andamento&priority=baixa").json() == {
+        "items": [],
+        "total": 0,
+        "page": 1,
+        "page_size": 10,
+    }
     assert task_client.get("/tasks?status=invalido").status_code == 422
     assert task_client.get("/tasks?priority=invalida").status_code == 422
     # Empates no timestamp tambem tem ordem estavel.
@@ -150,8 +168,89 @@ def test_list_order_and_combined_filters(task_client: TestClient, task_engine: E
         connection.execute(
             Task.__table__.update().values(created_at=datetime(2030, 1, 1, tzinfo=UTC))
         )
-    ids = [task["id"] for task in task_client.get("/tasks").json()]
+    ids = [task["id"] for task in task_client.get("/tasks").json()["items"]]
     assert ids == sorted(ids, reverse=True)
+    paged_ids = [
+        task_client.get(f"/tasks?page={page}&page_size=1").json()["items"][0]["id"]
+        for page in range(1, 4)
+    ]
+    assert paged_ids == ids
+
+
+def test_pagination_defaults_boundaries_and_out_of_range(task_client: TestClient) -> None:
+    created = [create_task(task_client, title=f"Tarefa ficticia {index}") for index in range(11)]
+    expected_ids = [task["id"] for task in reversed(created)]
+
+    first = task_client.get("/tasks").json()
+    assert first["total"] == 11
+    assert first["page"] == 1
+    assert first["page_size"] == 10
+    assert [task["id"] for task in first["items"]] == expected_ids[:10]
+
+    for page, page_size in ((2, 10), (3, 10), (1, 1), (1, 100), (2_147_483_647, 100)):
+        response = task_client.get("/tasks", params={"page": page, "page_size": page_size})
+        assert response.status_code == 200
+        result = response.json()
+        assert result["total"] == 11
+        assert result["page"] == page
+        assert result["page_size"] == page_size
+        start = (page - 1) * page_size
+        assert [task["id"] for task in result["items"]] == expected_ids[start : start + page_size]
+
+
+def test_pagination_counts_all_matches_before_limiting(task_client: TestClient) -> None:
+    matches = [create_task(task_client, priority="alta") for _ in range(3)]
+    create_task(task_client, priority="baixa")
+    create_task(task_client, status="concluida", priority="alta")
+
+    results = [
+        task_client.get(
+            "/tasks",
+            params={"status": "pendente", "priority": "alta", "page": page, "page_size": 2},
+        ).json()
+        for page in range(1, 4)
+    ]
+    assert [result["total"] for result in results] == [3, 3, 3]
+    assert [len(result["items"]) for result in results] == [2, 1, 0]
+    assert [task["id"] for result in results for task in result["items"]] == [
+        task["id"] for task in reversed(matches)
+    ]
+
+
+def test_patch_all_editable_fields_persists_and_preserves_identity(
+    task_client: TestClient, task_engine: Engine
+) -> None:
+    task = create_task(task_client)
+    response = task_client.patch(
+        f"/tasks/{task['id']}",
+        json={
+            "title": "  Revisar demonstracao ficticia  ",
+            "description": "Descricao revisada",
+            "status": "em_andamento",
+            "priority": "urgente",
+            "due_at": "2030-10-15T14:30:00-03:00",
+        },
+    )
+    assert response.status_code == 200
+    updated = response.json()
+    assert updated["id"] == task["id"]
+    assert updated["created_at"] == task["created_at"]
+    assert updated["title"] == "Revisar demonstracao ficticia"
+    assert updated["description"] == "Descricao revisada"
+    assert updated["status"] == "em_andamento"
+    assert updated["priority"] == "urgente"
+    assert datetime.fromisoformat(updated["due_at"]) == datetime(2030, 10, 15, 17, 30, tzinfo=UTC)
+    assert datetime.fromisoformat(updated["updated_at"]) > datetime.fromisoformat(
+        task["updated_at"]
+    )
+    assert task_client.get(f"/tasks/{task['id']}").json() == updated
+    with task_engine.connect() as connection:
+        row = connection.execute(select(Task).where(Task.id == UUID(task["id"]))).one()
+        assert row.title == updated["title"]
+        assert row.description == updated["description"]
+        assert row.status == updated["status"]
+        assert row.priority == updated["priority"]
+        assert row.due_at == datetime.fromisoformat(updated["due_at"])
 
 
 def test_patch_preserves_omitted_fields_and_updates_timestamp(task_client: TestClient) -> None:

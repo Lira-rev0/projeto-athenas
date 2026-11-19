@@ -1,0 +1,29 @@
+# Use only with: -p athenas-e2e --env-file frontend/e2e/compose.env
+# !override requires Docker Compose >= 2.24.4; normal development ports stay free.
+name: athenas-e2e
+
+services:
+  database:
+    environment:
+      POSTGRES_DB: athenas_e2e
+      POSTGRES_USER: athenas_e2e
+      POSTGRES_PASSWORD: fictional-e2e-password
+    ports: !override
+      - "127.0.0.1:5433:5432"
+    volumes: !override
+      - e2e_postgres_data:/var/lib/postgresql/data
+
+  backend:
+    environment:
+      POSTGRES_DB: athenas_e2e
+      POSTGRES_USER: athenas_e2e
+      POSTGRES_PASSWORD: fictional-e2e-password
+    ports: !override
+      - "127.0.0.1:8300:8000"
+
+  frontend:
+    ports: !override
+      - "127.0.0.1:3300:3000"
+
+volumes:
+  e2e_postgres_data:

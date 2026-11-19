@@ -86,20 +86,23 @@ O Athenas atualmente possui:
 - migrations com Alembic;
 - domínio de tarefas;
 - criação de tarefas;
-- listagem de tarefas;
+- listagem paginada de tarefas;
+- edição de título, descrição, prioridade, prazo e status;
+- filtros combináveis por status e prioridade na interface;
 - atualização de status;
 - exclusão;
 - prioridades;
 - prazos;
 - testes automatizados;
 - testes de integração com PostgreSQL;
+- testes E2E de navegador com Playwright;
+- validação automática com GitHub Actions;
 - execução reproduzível com Docker.
 
 ## Capacidades planejadas
 
 A evolução prevista inclui:
 
-- experiência mais completa de gestão de tarefas;
 - autenticação e usuários;
 - integração com Google Calendar;
 - integração com Gmail;

@@ -1,12 +1,12 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app.db.session import get_session
 from app.models.task import Task, TaskPriority, TaskStatus
-from app.schemas.task import TaskCreate, TaskRead, TaskUpdate
+from app.schemas.task import TaskCreate, TaskPage, TaskRead, TaskUpdate
 from app.services import tasks
 
 router = APIRouter(
@@ -29,13 +29,21 @@ def create_task(data: TaskCreate, session: TaskSession) -> TaskRead:
     return TaskRead.model_validate(tasks.create_task(session, data))
 
 
-@router.get("", response_model=list[TaskRead])
+@router.get("", response_model=TaskPage)
 def list_tasks(
     session: TaskSession,
     status: TaskStatus | None = None,
     priority: TaskPriority | None = None,
-) -> list[TaskRead]:
-    return [TaskRead.model_validate(task) for task in tasks.list_tasks(session, status, priority)]
+    page: Annotated[int, Query(ge=1, le=2_147_483_647)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 10,
+) -> TaskPage:
+    items, total = tasks.list_tasks(session, status, priority, page=page, page_size=page_size)
+    return TaskPage(
+        items=[TaskRead.model_validate(task) for task in items],
+        total=total,
+        page=page,
+        page_size=page_size,
+    )
 
 
 @router.get(

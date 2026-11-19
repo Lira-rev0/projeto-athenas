@@ -23,6 +23,8 @@ dist/
 coverage/
 out/
 *.tsbuildinfo
+playwright-report/
+test-results/
 
 # Local package caches
 .cache/

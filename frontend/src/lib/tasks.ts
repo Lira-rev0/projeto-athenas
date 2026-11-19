@@ -26,6 +26,33 @@ export type Task = {
   updated_at: string;
 };
 
+export type TaskPage = {
+  items: Task[];
+  total: number;
+  page: number;
+  page_size: number;
+};
+
+export type TaskQuery = {
+  page: number;
+  page_size: number;
+  status?: TaskStatus;
+  priority?: TaskPriority;
+};
+
+export function taskQueryParams(query: TaskQuery): URLSearchParams {
+  const params = new URLSearchParams();
+  if (query.status) params.set("status", query.status);
+  if (query.priority) params.set("priority", query.priority);
+  params.set("page", String(query.page));
+  params.set("page_size", String(query.page_size));
+  return params;
+}
+
+export function taskListHref(query: TaskQuery): string {
+  return `/?${taskQueryParams(query)}`;
+}
+
 export type TaskActionState = {
   status: "idle" | "success" | "error";
   message: string;

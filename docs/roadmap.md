@@ -72,39 +72,38 @@ Frontend → API → regras → persistência → PostgreSQL.
 
 ---
 
-## Fase 3 — Maturidade do fluxo de tarefas e qualidade ⏳
+## Fase 3 — Maturidade do fluxo de tarefas e qualidade ✅
 
 Objetivo: transformar o primeiro vertical slice em um fluxo mais completo e automatizar sua validação.
 
-Planejado:
+Entregue:
 
 ### Produto
 
-- edição completa de tarefas pela interface;
-- filtros por status e prioridade na interface;
-- paginação;
-- melhorias de usabilidade quando justificadas pelo fluxo real.
+- edição de título, descrição, prioridade, prazo e status pela interface;
+- limpeza dos campos opcionais pelo PATCH parcial existente;
+- filtros combináveis por status e prioridade na interface;
+- paginação por página/tamanho, total filtrado e ordenação estável;
+- filtros e paginação na URL, com navegação voltar/avançar;
+- ajuste de página após exclusões ou mudanças que removam itens dos filtros.
 
 ### Testes
 
-- introduzir testes E2E automatizados de navegador;
-- cobrir os principais fluxos:
-  - criação;
-  - edição;
-  - filtro;
-  - mudança de status;
-  - exclusão;
-  - falhas relevantes.
+- testes PostgreSQL reais de paginação, totais, filtros, limites e edição;
+- suíte Playwright em Chromium contra a stack real isolada;
+- cobertura de carga, criação, edição, limpeza de campos opcionais, filtros, paginação, mudança de status, exclusão e falha de tarefa removida;
+- diagnósticos em falhas, sem sleeps arbitrários nem endpoints de limpeza de produção.
 
 ### CI
 
-Criar GitHub Actions para executar automaticamente em Pull Requests:
+Workflow GitHub Actions em Pull Requests e pushes para `main`, com jobs separados:
 
 Backend:
 
 - pytest;
 - Ruff;
-- verificação de formatação.
+- verificação de formatação;
+- migrations e integração com PostgreSQL 17/pgvector real.
 
 Frontend:
 
@@ -112,11 +111,16 @@ Frontend:
 - TypeScript;
 - build.
 
-Avaliar a execução dos testes de integração com PostgreSQL dentro do CI.
+E2E:
 
-Resultado esperado:
+- build e saúde dos três serviços no Compose isolado;
+- suíte Playwright;
+- relatórios e logs para diagnóstico;
+- limpeza da stack de testes.
 
-Pull Requests do Athenas passam a possuir validação automática e o fluxo principal de tarefas fica coberto de ponta a ponta.
+Resultado:
+
+Fluxo principal de tarefas completo e coberto de ponta a ponta. A configuração versionada permite validação automática dos próximos Pull Requests. A execução remota do workflow e a revisão via Pull Request dependem da publicação da branch; implementação local não implica execução no GitHub. A Fase 4 permanece planejada.
 
 ---
 

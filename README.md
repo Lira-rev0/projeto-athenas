@@ -4,11 +4,12 @@ Uma aplicação em desenvolvimento para reunir tarefas, compromissos, mensagens 
 
 O Athenas também é um projeto de portfólio: código legível, decisões justificadas, testes e uma execução local reproduzível têm prioridade sobre complexidade.
 
-## Status: Fase 2 — tarefas
+## Status: Fase 3 — maturidade do fluxo de tarefas e qualidade
 
-- API REST de tarefas com criação, listagem, filtros, detalhe, atualização parcial e exclusão.
-- Interface para listar, criar, alterar status e excluir tarefas, com prioridade e prazo opcional.
+- API REST de tarefas com criação, listagem paginada, filtros, detalhe, atualização parcial e exclusão.
+- Interface para criar, editar todos os campos, alterar status e excluir tarefas, com filtros combináveis e paginação na URL.
 - PostgreSQL em Docker, migrations versionadas e testes reais de persistência.
+- Testes E2E com Playwright e CI com GitHub Actions para backend, frontend e navegação.
 - Endpoints de saúde preservados: `GET /health` e `GET /health/database`.
 - Nenhuma integração externa implementada; pgvector permanece somente como extensão habilitada.
 
@@ -29,7 +30,7 @@ flowchart LR
 | Backend | Python 3.13, FastAPI, Pydantic Settings, SQLAlchemy 2.x, Psycopg 3, Alembic |
 | Frontend | Node.js 24, Next.js 16, React 19, TypeScript, pnpm |
 | Banco | PostgreSQL 17 e pgvector 0.8.6 |
-| Qualidade | pytest, Ruff, ESLint e TypeScript |
+| Qualidade | pytest, Ruff, ESLint, TypeScript, Playwright e GitHub Actions |
 | Execução | uv, Docker e Docker Compose |
 
 Frontend e backend são projetos independentes dentro do monorepo, com dependências fixadas em `pnpm-lock.yaml` e `uv.lock`. Consulte as [decisões e o fluxo dos componentes](docs/architecture.md).
@@ -74,7 +75,7 @@ O banco recebe um volume persistente. Depois que ele fica disponível, o backend
 | [localhost:8000/docs](http://localhost:8000/docs) | Documentação interativa da API |
 | [localhost:8000/health](http://localhost:8000/health) | HTTP 200, `{"status":"ok"}` |
 | [localhost:8000/health/database](http://localhost:8000/health/database) | HTTP 200, `{"status":"ok"}`, após consulta real ao banco |
-| [localhost:8000/tasks](http://localhost:8000/tasks) | HTTP 200, lista de tarefas (inicialmente `[]`) |
+| [localhost:8000/tasks](http://localhost:8000/tasks) | HTTP 200, página de tarefas (inicialmente `{"items":[],"total":0,"page":1,"page_size":10}`) |
 
 Comandos úteis:
 
@@ -143,7 +144,7 @@ Remove-Item Env:ATHENAS_RUN_INTEGRATION
 ATHENAS_RUN_INTEGRATION=1 uv run pytest -m integration
 ```
 
-A integração preserva as verificações de saúde e pgvector da Fase 1 e testa CRUD, filtros, ordenação, validação HTTP, timezone, constraints, commits visíveis por outra conexão e upgrade/downgrade da migration de tarefas. Cada teste de tarefas aplica a migration em um schema temporário com nome único, removido ao final. Não limpa nem modifica tarefas do schema da aplicação. O usuário de banco precisa poder criar schemas, como o usuário local do Compose. Nenhum teste usa SQLite como substituto de PostgreSQL.
+A integração preserva as verificações de saúde e pgvector da Fase 1 e testa CRUD, edição e limpeza de campos, filtros, paginação, totais, ordenação, validação HTTP, timezone, constraints, commits visíveis por outra conexão e upgrade/downgrade da migration de tarefas. Cada teste de tarefas aplica a migration em um schema temporário com nome único, removido ao final. Não limpa nem modifica tarefas do schema da aplicação. O usuário de banco precisa poder criar schemas, como o usuário local do Compose. Nenhum teste usa SQLite como substituto de PostgreSQL.
 
 No diretório `frontend`:
 
@@ -165,6 +166,44 @@ Invoke-RestMethod http://localhost:8000/health/database
 
 O primeiro endpoint verifica apenas a API. O segundo executa `SELECT 1` no banco e devolve HTTP 503 com `{"detail":"Database unavailable"}` quando a conexão ou a consulta falha, sem retornar credenciais ou detalhes internos.
 
+### Testes E2E com Playwright
+
+A suíte usa Chromium contra os três serviços reais, incluindo as Server Actions e PostgreSQL. Execute em uma stack dedicada, que pode coexistir com o Compose de desenvolvimento. O override exige Docker Compose 2.24.4 ou superior (`!override`). Na raiz:
+
+```sh
+docker compose --env-file frontend/e2e/compose.env -p athenas-e2e -f compose.yaml -f compose.e2e.yaml up --build --wait
+```
+
+O override usa somente valores fictícios, banco e volume próprios, frontend em `127.0.0.1:3300`, API em `127.0.0.1:8300` e PostgreSQL em `127.0.0.1:5433`. O arquivo de ambiente versionado é exclusivo para testes e evita depender do `.env` local. Dentro de `frontend`:
+
+```sh
+pnpm install --frozen-lockfile
+pnpm exec playwright install chromium
+pnpm test:e2e
+```
+
+No Linux, use `pnpm exec playwright install --with-deps chromium` para instalar também as dependências de sistema do navegador. Não é necessário um container permanente para o Playwright.
+
+Os testes usam roles, labels e expectativas com espera automática, sem sleeps arbitrários. Cobrem carga, criação, edição, limpeza de campos opcionais, filtros combinados, paginação, mudança de status, exclusão e erro de tarefa removida. Cada teste identifica seus próprios dados fictícios e remove somente os dados que criou. Execute uma suíte por vez nessa stack, começando com o banco vazio; a suíte verifica essa condição antes de cada teste. Se uma execução interrompida deixar resíduos, encerre a stack E2E com o comando abaixo e suba-a novamente antes de repetir os testes.
+
+Em falhas, consulte `frontend/playwright-report/` e `frontend/test-results/`, incluindo screenshot e trace. Para abrir o relatório, execute `pnpm exec playwright show-report` em `frontend`.
+
+Ao terminar, na raiz, remova apenas a stack de testes e seu volume descartável:
+
+```sh
+docker compose --env-file frontend/e2e/compose.env -p athenas-e2e -f compose.yaml -f compose.e2e.yaml down --volumes
+```
+
+### Integração contínua
+
+O workflow `.github/workflows/ci.yml` executa em Pull Requests e pushes para `main`, com jobs separados:
+
+- **Backend:** Python 3.13, `uv sync --locked`, pytest sem banco, Ruff e formatação, migrations e testes de integração contra PostgreSQL 17 com pgvector real.
+- **Frontend:** Node.js 24, `pnpm install --frozen-lockfile`, lint, typecheck e build de produção.
+- **E2E:** a mesma stack Compose isolada, Chromium e suíte Playwright. Publica relatórios, traces e logs para diagnóstico; encerra a stack ao final.
+
+Os jobs usam dependências dos lockfiles e valores de ambiente fictícios, sem secrets reais. A execução remota só ocorrerá após publicar a branch e abrir um Pull Request, ou enviar alterações para `main`; criar os arquivos localmente não dispara o GitHub Actions.
+
 ## Domínio e API de tarefas
 
 | Campo | Tipo e comportamento |
@@ -182,12 +221,26 @@ Os timestamps usam `TIMESTAMP WITH TIME ZONE` no PostgreSQL: preservam o instant
 | Endpoint | Resultado |
 | --- | --- |
 | `POST /tasks` | Cria tarefa; HTTP 201 |
-| `GET /tasks` | Lista por `created_at DESC, id DESC`; filtros opcionais `status` e `priority` combináveis |
+| `GET /tasks` | Página por `created_at DESC, id DESC`; filtros opcionais `status` e `priority` combináveis |
 | `GET /tasks/{task_id}` | Retorna uma tarefa; HTTP 200 ou 404 |
 | `PATCH /tasks/{task_id}` | Atualização parcial; HTTP 200 ou 404 |
 | `DELETE /tasks/{task_id}` | Exclusão definitiva; HTTP 204 sem corpo ou 404 |
 
-No PATCH, campos omitidos são preservados; `description` e `due_at` aceitam `null` para limpeza. `title`, `status` e `priority` não aceitam `null`. Um objeto vazio (`{}`) não altera a tarefa nem `updated_at`; atualizações com campos editáveis atualizam o timestamp. Campos desconhecidos ou somente de leitura são rejeitados. Validações inválidas retornam 422; falhas de persistência retornam 503 com mensagem sanitizada. Não há autenticação nem paginação nesta fase.
+No PATCH, campos omitidos são preservados; `description` e `due_at` aceitam `null` para limpeza. `title`, `status` e `priority` não aceitam `null`. Um objeto vazio (`{}`) não altera a tarefa nem `updated_at`; atualizações com campos editáveis atualizam o timestamp. Campos desconhecidos ou somente de leitura são rejeitados. Validações inválidas retornam 422; falhas de persistência retornam 503 com mensagem sanitizada. Não há autenticação nesta fase.
+
+### Paginação e filtros
+
+`GET /tasks` recebe `page` (padrão 1, de 1 a 2.147.483.647) e `page_size` (padrão 10, de 1 a 100). `status` e `priority` são opcionais e podem ser combinados com a paginação. Valores inválidos retornam 422.
+
+```json
+{"items": [], "total": 0, "page": 1, "page_size": 10}
+```
+
+`items` contém as tarefas da página e `total` conta todas as tarefas que atendem aos filtros, antes do recorte. Uma página além do total retorna `items: []`, preservando o número solicitado e o total. O número de páginas pode ser calculado por `ceil(total / page_size)`.
+
+**Mudança de contrato da Fase 3:** a resposta deixou de ser uma lista simples e passou a ser este objeto. Consumidores devem ler `items` e os metadados. Os demais endpoints permanecem iguais; não há nova migration.
+
+A consulta usa `LIMIT` e `OFFSET`, com desempate por UUID para manter a ordem determinística. É uma escolha simples para o volume atual. Inserções e exclusões concorrentes podem deslocar itens entre páginas; não há snapshot de navegação nem paginação por cursor.
 
 Exemplo com dados fictícios no PowerShell:
 
@@ -199,14 +252,18 @@ $body = @{
     due_at = "2030-10-15T14:30:00-03:00"
 } | ConvertTo-Json
 $task = Invoke-RestMethod http://localhost:8000/tasks -Method Post -ContentType 'application/json' -Body $body
-Invoke-RestMethod "http://localhost:8000/tasks?status=pendente&priority=alta"
+Invoke-RestMethod "http://localhost:8000/tasks?status=pendente&priority=alta&page=1&page_size=10"
 Invoke-RestMethod "http://localhost:8000/tasks/$($task.id)" -Method Patch -ContentType 'application/json' -Body '{"status":"concluida"}'
 Invoke-RestMethod "http://localhost:8000/tasks/$($task.id)" -Method Delete
 ```
 
 ### Interface atual
 
-A página carrega a lista no servidor Next.js. O formulário permite criar tarefas com descrição, prioridade e prazo; cada tarefa permite mudar status ou confirmar exclusão. Há estados de carregamento, lista vazia, falha de carregamento e feedback de sucesso/erro nas ações. O prazo digitado é interpretado no fuso do navegador e enviado como ISO UTC; a exibição usa o horário local do navegador. A interface requer JavaScript para suas ações interativas. Edição dos demais campos e filtros estão disponíveis pela API.
+A página carrega a lista no servidor Next.js. O formulário permite criar tarefas com descrição, prioridade e prazo. Cada tarefa permite editar título, descrição, prioridade, prazo e status, limpar campos opcionais, mudar status rapidamente ou confirmar exclusão. A edição envia somente os campos alterados pelo PATCH existente.
+
+Status, prioridade, página e tamanho da página são representados por search params. Os filtros podem ser combinados ou removidos; trocar filtros reinicia a navegação na primeira página. Reload e voltar/avançar preservam a consulta. Os controles indicam a página atual e os limites da lista; páginas que deixam de existir após uma alteração são ajustadas para a última página disponível.
+
+Há estados de carregamento, lista vazia, ausência de resultados filtrados, falha de carregamento e feedback de sucesso/erro nas ações. O prazo digitado é interpretado no fuso do navegador e enviado como ISO UTC; a exibição usa o horário local do navegador. Editar outros campos preserva o instante e a precisão do prazo existente. A interface requer JavaScript para suas ações interativas.
 
 As mutações usam Server Actions, e `API_BASE_URL` permanece somente no servidor. O navegador não recebe nomes internos do Docker e não precisa de CORS. O indicador de saúde da API continua sendo liveness, separado da capacidade de carregar tarefas do banco.
 
@@ -249,11 +306,15 @@ projeto-athenas/
 ├── frontend/
 │   ├── src/app/              # Página, formulário, lista, estilos e Server Actions
 │   ├── src/lib/              # Saúde, cliente HTTP e contratos de tarefas
+│   ├── e2e/                  # Fixtures, cenários Playwright e ambiente fictício
+│   ├── playwright.config.ts
 │   ├── package.json
 │   ├── pnpm-lock.yaml
 │   └── Dockerfile
 ├── docs/architecture.md
 ├── compose.yaml
+├── compose.e2e.yaml
+├── .github/workflows/ci.yml
 ├── .env.example
 ├── .gitignore
 ├── AGENTS.md
@@ -264,9 +325,8 @@ As regras permanentes de contribuição estão em [AGENTS.md](AGENTS.md). Arquiv
 
 ## Próximos passos planejados
 
-1. Evoluir o fluxo de tarefas com edição completa e filtros na interface, paginação e testes de navegação automatizados.
-2. Automatizar as verificações em GitHub Actions em uma etapa futura.
-3. Planejar autenticação e autorização antes de conectar dados pessoais ou corporativos.
-4. Integrar gradualmente Google OAuth, Gmail, Calendar, Chat e OpenAI.
+1. Revisar a Fase 3 e acompanhar a primeira execução remota da CI no próximo Pull Request.
+2. Planejar autenticação e autorização antes de conectar dados pessoais ou corporativos.
+3. Integrar gradualmente Google OAuth, Gmail, Calendar, Chat e OpenAI.
 
 Integrações, RAG, embeddings e automações inteligentes pertencem a etapas futuras. Esta fase não inclui autenticação real, filas, Redis, microserviços ou Kubernetes.

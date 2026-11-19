@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models.task import Task, TaskPriority, TaskStatus
@@ -17,14 +17,25 @@ def create_task(session: Session, data: TaskCreate) -> Task:
 
 
 def list_tasks(
-    session: Session, status: TaskStatus | None = None, priority: TaskPriority | None = None
-) -> list[Task]:
-    statement = select(Task).order_by(Task.created_at.desc(), Task.id.desc())
+    session: Session,
+    status: TaskStatus | None = None,
+    priority: TaskPriority | None = None,
+    *,
+    page: int = 1,
+    page_size: int = 10,
+) -> tuple[list[Task], int]:
+    statement = select(Task)
     if status is not None:
         statement = statement.where(Task.status == status)
     if priority is not None:
         statement = statement.where(Task.priority == priority)
-    return list(session.scalars(statement))
+    total = session.scalar(select(func.count()).select_from(statement.subquery())) or 0
+    statement = (
+        statement.order_by(Task.created_at.desc(), Task.id.desc())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    )
+    return list(session.scalars(statement)), total
 
 
 def get_task(session: Session, task_id: UUID) -> Task | None:
