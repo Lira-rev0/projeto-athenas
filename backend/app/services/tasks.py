@@ -38,6 +38,16 @@ def list_tasks(
     return list(session.scalars(statement)), total
 
 
+def count_by_status(session: Session, owner_id: UUID) -> dict[TaskStatus, int]:
+    counts = dict.fromkeys(TaskStatus, 0)
+    rows = session.execute(
+        select(Task.status, func.count()).where(Task.owner_id == owner_id).group_by(Task.status)
+    )
+    for task_status, count in rows:
+        counts[task_status] = count
+    return counts
+
+
 def get_task(
     session: Session, owner_id: UUID, task_id: UUID, *, for_update: bool = False
 ) -> Task | None:

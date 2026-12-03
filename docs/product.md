@@ -87,6 +87,7 @@ O Athenas atualmente possui:
 - domínio de tarefas;
 - criação de tarefas;
 - listagem paginada de tarefas;
+- totais por status para todas as tarefas da conta e acesso à primeira página de cada status;
 - edição de título, descrição, prioridade, prazo e status;
 - filtros combináveis por status e prioridade na interface;
 - atualização de status;

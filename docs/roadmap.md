@@ -140,7 +140,7 @@ Objetivo: preparar o sistema para dados pertencentes a usuários reais.
 - Google OpenID Connect com Authorization Code, PKCE, validação do ID token e vínculo por `sub`.
 - Sessões persistidas e revogáveis, proteção das rotas e Server Actions, login e logout na interface.
 - Testes em PostgreSQL e Chromium com provedor simulado, incluindo o fluxo de tarefas da Fase 3.
-- Validação pendente com credenciais reais e conta de teste autorizada. A revisão e a CI remota dependem da publicação da branch. [Configuração OAuth](google-oauth.md)
+- Em 02/12/2026, o responsável confirmou login real, criação de uma tarefa fictícia, recarga e logout. A revisão dos PRs e a CI remota continuam pendentes. [Configuração OAuth](google-oauth.md)
 
 Nenhuma integração com e-mails ou calendários reais deve ocorrer antes desta fase.
 
@@ -214,6 +214,8 @@ Outras integrações poderão ser avaliadas posteriormente.
 ---
 
 ## Fase 9 — Publicação e maturidade operacional ⏳
+
+A primeira demonstração local já inclui o painel responsivo, capturas para computador e celular, vídeo e roteiro reproduzível com dados fictícios. A publicação em HTTPS continua planejada. [Demonstração](demo/README.md)
 
 Objetivo: transformar o projeto local em uma aplicação demonstrável publicamente.
 

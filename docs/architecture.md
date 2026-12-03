@@ -35,6 +35,8 @@ Os parâmetros `status`, `priority`, `page` e `page_size` ficam na URL. A págin
 
 ## Backend
 
+O painel consulta `GET /tasks/summary` no servidor, em paralelo com a lista paginada. Uma consulta agrupa as tarefas por status após restringir pelo UUID do proprietário autenticado. Status sem tarefas recebem zero. Ao selecionar um contador, o Next.js abre a primeira página daquele status e limpa o filtro de prioridade para que o total exibido corresponda à lista.
+
 FastAPI organiza a aplicação em:
 
 - `app/main.py`: criação da aplicação e ciclo de vida do engine.

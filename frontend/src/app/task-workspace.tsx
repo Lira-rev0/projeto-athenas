@@ -24,9 +24,7 @@ function Deadline({ value }: { value: string }) {
 export function CreateTaskForm() {
   return (
     <section className="create-panel" aria-labelledby="create-heading">
-      <p className="eyebrow">UM PASSO DE CADA VEZ</p>
       <h2 id="create-heading">Nova tarefa</h2>
-      <p className="panel-description">Registre o que precisa da sua atenção.</p>
       <TaskForm />
     </section>
   );
@@ -97,20 +95,20 @@ function TaskFilters({ query }: { query: TaskQuery }) {
       <div>
         <label htmlFor="filter-status">Filtrar por status</label>
         <select id="filter-status" name="status" defaultValue={query.status ?? ""}>
-          <option value="">Todos os status</option>
+          <option value="">Todos</option>
           {Object.entries(taskStatuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
       </div>
       <div>
         <label htmlFor="filter-priority">Filtrar por prioridade</label>
         <select id="filter-priority" name="priority" defaultValue={query.priority ?? ""}>
-          <option value="">Todas as prioridades</option>
+          <option value="">Todas</option>
           {Object.entries(taskPriorities).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
       </div>
       <div className="filter-actions">
         <button type="submit">Aplicar filtros</button>
-        <Link className="text-link" href={taskListHref({ page: 1, page_size: query.page_size })}>Limpar filtros</Link>
+        {(query.status || query.priority) && <Link className="text-link" href={taskListHref({ page: 1, page_size: query.page_size })}>Limpar filtros</Link>}
       </div>
     </form>
   );
@@ -132,7 +130,6 @@ export function TaskList({ tasks, query }: { tasks: TaskPage | null; query: Task
     <section className="tasks-panel" aria-labelledby="tasks-title" aria-busy={pending || refreshing}>
       <div className="panel-heading">
         <div>
-          <p className="eyebrow">VISÃO GERAL</p>
           <h2 id="tasks-title">Suas tarefas {tasks && <span className="task-count">{tasks.total}</span>}</h2>
         </div>
         <button className="text-link" type="button" disabled={refreshing} onClick={() => startRefresh(() => router.refresh())}>Atualizar lista <span aria-hidden="true">↗</span></button>
@@ -150,8 +147,8 @@ export function TaskList({ tasks, query }: { tasks: TaskPage | null; query: Task
       ) : tasks.items.length === 0 ? (
         <div className="empty-state">
           <span className="empty-mark" aria-hidden="true">✓</span>
-          <h3>{filtered ? "Nenhuma tarefa com estes filtros." : "Espaço para o que vem a seguir."}</h3>
-          <p>{filtered ? "Ajuste ou limpe os filtros para ver outras tarefas." : "Crie sua primeira tarefa para organizar os próximos passos."}</p>
+          <h3>{filtered ? "Nenhuma tarefa com estes filtros." : "Você ainda não tem tarefas."}</h3>
+          <p>{filtered ? "Ajuste os filtros para ver outras tarefas." : <a href="#create-title">Criar a primeira tarefa</a>}</p>
         </div>
       ) : (
         <ul className="task-list">

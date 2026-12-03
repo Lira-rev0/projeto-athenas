@@ -9,11 +9,29 @@ function taskCard(page: Page, title: string) {
   });
 }
 
+test("painel no celular mostra totais da conta além da página e permite navegar por status", async ({ page, tasks }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await tasks.create("Preparar pauta");
+  await tasks.create("Registrar decisões", { status: "concluida" });
+  await tasks.create("Enviar convite", { status: "concluida" });
+  await page.goto("/?page_size=1&priority=alta");
+  const summary = page.getByRole("navigation", { name: "Tarefas por status" });
+  const completed = summary.getByRole("link", { name: /Concluídas 2/ });
+  await completed.click();
+  await expect(completed).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("article")).toHaveCount(1);
+  await expect(page.getByLabel("Filtrar por prioridade")).toHaveValue("");
+  await expect(page.getByText("Página 1 de 2", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Nova tarefa", exact: true }).click();
+  await expect(page.locator("#create-title")).toBeFocused();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
 test("carrega, cria, edita todos os campos e limpa descrição e prazo", async ({ page, tasks }) => {
   const title = `${tasks.prefix}Preparar apresentação fictícia`;
   const editedTitle = `${tasks.prefix}Revisar apresentação fictícia`;
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Organize o que importa." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Painel de tarefas" })).toBeVisible();
   await expect(page.getByText("API conectada", { exact: true })).toBeVisible();
 
   const createForm = page.getByRole("form", { name: "Nova tarefa", exact: true });

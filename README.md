@@ -1,14 +1,17 @@
 # Projeto Athenas
 
-Uma aplicação em desenvolvimento para reunir tarefas, compromissos, mensagens e contexto de trabalho de lideranças em um único lugar. O objetivo é reduzir a fragmentação das informações e, futuramente, apoiar a organização e a priorização com um assistente conectado às fontes autorizadas pelo usuário.
+Quem coordena entregas precisa saber o que está pendente, o que já começou e onde agir em seguida. No Athenas, cada pessoa entra com o Google e acompanha suas próprias tarefas, prioridades e prazos em um painel adaptado para computador e celular.
 
-O Athenas também é um projeto de portfólio: código legível, decisões justificadas, testes e uma execução local reproduzível têm prioridade sobre complexidade.
+![Painel do Athenas mostrando três tarefas fictícias, totais por status e formulário de criação](docs/demo/painel.png)
+
+[Vídeo curto do painel](docs/demo/jornada.webm) · [Versão para celular](docs/demo/celular.png) · [Roteiro para reproduzir a demonstração](docs/demo/README.md)
 
 ## Status da Fase 4B — login com Google e sessões
 
-Implementação local com provedor simulado nos testes automatizados. A validação com uma conta Google real depende da configuração do cliente OAuth.
+Em 2 de dezembro de 2026, o responsável pelo projeto confirmou o login com uma conta Google real, a criação de uma tarefa fictícia, sua persistência após recarregar a página e o encerramento da sessão. A suíte automatizada e as capturas usam um provedor simulado e dados fictícios.
 
 - API REST de tarefas com criação, filtros, paginação, detalhe, atualização e exclusão por proprietário.
+- Resumo por status calculado no PostgreSQL para a conta autenticada. Cada contador abre a lista correspondente, inclusive quando há mais tarefas do que cabem na página.
 - Login Google OpenID Connect com Authorization Code, PKCE e sessões revogáveis. O usuário local é identificado pelo `sub` validado.
 - A interface identifica a conta, permite encerrar a sessão e mantém os fluxos de criação, edição, filtros e paginação.
 - PostgreSQL em Docker, migrations versionadas e testes reais de persistência.
@@ -318,6 +321,6 @@ As regras permanentes de contribuição estão em [AGENTS.md](AGENTS.md). Arquiv
 
 ## Próximos passos planejados
 
-1. Validar o login, a persistência da sessão e o logout com um cliente OAuth e uma conta de teste autorizada. [Configuração OAuth](docs/google-oauth.md)
-2. Revisar a entrega e a CI remota no Pull Request quando a branch for publicada.
-3. Avançar para Google Calendar após a validação da Fase 4.
+1. Integrar as entregas de tarefas, identidade, login e painel por Pull Requests e conferir a CI remota.
+2. Preparar um ambiente público HTTPS com credenciais de demonstração próprias. [Preparação para publicação](docs/demo/README.md#publicação)
+3. Conectar o Google Calendar com autorização de leitura separada. [Roadmap](docs/roadmap.md)

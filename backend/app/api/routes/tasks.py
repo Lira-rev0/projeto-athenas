@@ -56,6 +56,11 @@ def list_tasks(
     )
 
 
+@router.get("/summary")
+def task_summary(user: CurrentUser, session: TaskSession) -> dict[TaskStatus, int]:
+    return tasks.count_by_status(session, user.id)
+
+
 @router.get(
     "/{task_id}", response_model=TaskRead, responses={404: {"description": "Tarefa ausente"}}
 )

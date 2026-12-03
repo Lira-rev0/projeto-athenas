@@ -25,6 +25,7 @@ def provider(monkeypatch: pytest.MonkeyPatch, signing_key: rsa.RSAPrivateKey) ->
         Settings(
             _env_file=None,
             postgres_password="fake",
+            web_origin="http://localhost:3000",
             google_client_id=CLIENT_ID,
             google_client_secret="fictional-oauth-secret",
         )

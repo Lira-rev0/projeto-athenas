@@ -17,6 +17,32 @@ O Athenas usa um cliente OAuth **Aplicativo da Web** para autenticar a conta Goo
 
 Acesse o Next.js pelo mesmo host e porta que cadastrou. Se mudar a porta, atualize os dois valores. O callback é um endereço do Next.js, inclusive quando o FastAPI roda em outro host ou container.
 
+### Ambiente local isolado na porta 3400
+
+Quando as portas padrão estiverem ocupadas, a configuração local pode usar
+`FRONTEND_PORT=3400`, `BACKEND_PORT=8400`, `POSTGRES_PORT=5434` e
+`WEB_ORIGIN=http://localhost:3400`. Nesse caso, cadastre no mesmo cliente OAuth
+cujo ID está no `.env` a URI de redirecionamento exata:
+
+```text
+http://localhost:3400/auth/google/callback
+```
+
+Inicie com `docker compose -p athenas-google-real up --build --wait` e acesse
+`http://localhost:3400/login`. Esse projeto Compose possui volume próprio;
+não reutiliza automaticamente as tarefas dos outros ambientes.
+
+Se o Google mostrar `400: redirect_uri_mismatch`, compare o parâmetro
+`redirect_uri` da solicitação com **URIs de redirecionamento autorizados** em
+Google Auth Platform → Clientes. Protocolo, host, porta, caminho e barra final
+precisam coincidir. `localhost` e `127.0.0.1` são valores diferentes. Cadastrar
+somente uma origem JavaScript não cadastra o callback. Salve no cliente correto,
+aguarde a atualização da configuração do Google e inicie outra tentativa pelo
+botão do Athenas. Não compartilhe a URL completa de autorização, cookies ou códigos.
+
+Se mudar `WEB_ORIGIN` ou as credenciais no `.env`, recrie o backend pelo Compose;
+um simples `docker restart` mantém as variáveis antigas do container.
+
 ## Variáveis
 
 Copie `.env.example` para `.env` na raiz na primeira execução. O backend recebe as variáveis pelo Compose ou lê o `.env` no modo local.

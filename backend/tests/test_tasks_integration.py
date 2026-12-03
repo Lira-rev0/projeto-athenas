@@ -121,6 +121,20 @@ def test_invalid_creation_does_not_persist(task_client: TestClient, payload: dic
     assert task_client.get("/tasks").json() == {"items": [], "total": 0, "page": 1, "page_size": 10}
 
 
+def test_summary_counts_only_current_owner(
+    task_client: TestClient, other_task_client: TestClient
+) -> None:
+    create_task(task_client)
+    create_task(task_client, status="concluida")
+    create_task(other_task_client)
+    assert task_client.get("/tasks/summary").json() == {
+        "pendente": 1,
+        "em_andamento": 0,
+        "concluida": 1,
+        "cancelada": 0,
+    }
+
+
 def test_empty_list(task_client: TestClient) -> None:
     response = task_client.get("/tasks")
     assert response.status_code == 200
