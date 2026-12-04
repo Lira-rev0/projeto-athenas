@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import { AuthForm } from "@/app/auth-form";
+import { WorkspaceHeader } from "@/app/workspace-header";
 import { CreateTaskForm, TaskList } from "@/app/task-workspace";
 import { KanbanBoard } from "@/app/kanban-board";
 import { requireSession } from "@/lib/auth";
@@ -73,19 +73,7 @@ export default async function Home({
 
   return (
     <main className="shell">
-      <header className="masthead">
-        <Link className="brand" href="/" aria-label="Athenas, página inicial">
-          <span className="brand-mark" aria-hidden="true">A</span>
-          ATHENAS
-        </Link>
-        <div className="account">
-          <div className="account-profile">
-            {user.display_name && <strong>{user.display_name}</strong>}
-            <span>{user.email}</span>
-          </div>
-          <AuthForm action="/auth/logout" label="Sair" pendingLabel="Saindo…" />
-        </div>
-      </header>
+      <WorkspaceHeader user={user} current="tarefas" />
 
       <section className="intro" aria-labelledby="intro-title">
         <h1 id="intro-title">Painel de tarefas</h1>

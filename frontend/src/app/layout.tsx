@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import "./workspace.css";
 
 export const metadata: Metadata = {
-  title: "Athenas | Suas tarefas",
+  title: "Athenas | Seu espaço de trabalho",
   description:
-    "Um espaço para reunir tarefas, compromissos e contexto de trabalho. Projeto em desenvolvimento.",
+    "Tarefas, compromissos, mensagens e briefing do dia em um só lugar.",
 };
 
 export default function RootLayout({

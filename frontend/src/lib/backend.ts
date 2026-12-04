@@ -2,18 +2,20 @@ import "server-only";
 
 import { cookies, headers } from "next/headers";
 
-const sessionCookies = ["__Host-athenas_session", "athenas_session"];
-const authCookies = [...sessionCookies, "__Host-athenas_oauth", "athenas_oauth"];
+function cookieNames(kind: "session" | "oauth") {
+  const prefix = process.env.DEMO_ENABLED === "true" ? "athenas_demo" : "athenas";
+  return [`__Host-${prefix}_${kind}`, `${prefix}_${kind}`];
+}
 
 export async function hasSessionCookie(): Promise<boolean> {
   const jar = await cookies();
-  return sessionCookies.some((name) => jar.has(name));
+  return cookieNames("session").some((name) => jar.has(name));
 }
 
 export async function backendRequest(path: string, init: RequestInit = {}): Promise<Response> {
   const jar = await cookies();
   const forwarded = new Headers(init.headers);
-  const cookieValues = authCookies.flatMap((name) => {
+  const cookieValues = [...cookieNames("session"), ...cookieNames("oauth")].flatMap((name) => {
     const value = jar.get(name)?.value;
     return value && /^[A-Za-z0-9_-]{43}$/.test(value) ? [`${name}=${value}`] : [];
   });
@@ -30,6 +32,6 @@ export async function backendRequest(path: string, init: RequestInit = {}): Prom
     headers: forwarded,
     cache: "no-store",
     redirect: "manual",
-    signal: AbortSignal.timeout(12_000),
+    signal: init.signal ?? AbortSignal.timeout(12_000),
   });
 }

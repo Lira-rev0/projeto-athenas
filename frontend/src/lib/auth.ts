@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 
 import { backendRequest, hasSessionCookie } from "@/lib/backend";
 
-type Profile = { id: string; email: string; display_name: string | null };
+export type Profile = { id: string; email: string; display_name: string | null; demo: boolean };
 
 export async function sessionProfile(): Promise<Profile | "unavailable" | null> {
   if (!(await hasSessionCookie())) return null;
@@ -24,12 +24,12 @@ export async function requireSession(): Promise<Profile> {
   return profile;
 }
 
-export async function googleAvailable(): Promise<boolean | null> {
+export async function loginOptions(): Promise<{ google: boolean; demo: boolean } | null> {
   try {
     const response = await backendRequest("/auth/status");
     if (!response.ok) return null;
-    const body = (await response.json()) as { google_configured: boolean };
-    return body.google_configured === true;
+    const body = (await response.json()) as { google_configured: boolean; demo_enabled?: boolean };
+    return { google: body.google_configured === true, demo: body.demo_enabled === true };
   } catch {
     return null;
   }
