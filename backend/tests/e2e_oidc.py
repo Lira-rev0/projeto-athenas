@@ -1,6 +1,7 @@
 """Servidor usado pelo Compose E2E. A imagem da API nao inclui este modulo."""
 
 import json
+import os
 from base64 import urlsafe_b64encode
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
@@ -30,7 +31,7 @@ codes_lock = Lock()
 
 
 class LocalGoogle(GoogleOIDC):
-    authorization_url = "http://localhost:8300/_oidc/authorize"
+    authorization_url = f"http://localhost:{int(os.getenv('E2E_API_PORT', '8300'))}/_oidc/authorize"
     token_url = "http://127.0.0.1:8000/_oidc/token"
     jwks_url = "http://127.0.0.1:8000/_oidc/jwks"
 

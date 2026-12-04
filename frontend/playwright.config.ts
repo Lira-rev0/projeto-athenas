@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { demoOrigin, webOrigin } from "./e2e/origins";
 
 export default defineConfig({
   testDir: "./e2e",
@@ -13,11 +14,20 @@ export default defineConfig({
   outputDir: "test-results",
   use: {
     // Deliberately fixed to the isolated Compose stack, never the development app.
-    baseURL: "http://127.0.0.1:3300",
+    baseURL: webOrigin,
     locale: "pt-BR",
     timezoneId: "America/Sao_Paulo",
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  projects: [
+    { name: "chromium", testIgnore: "**/demo.spec.ts", use: { ...devices["Desktop Chrome"] } },
+    {
+      name: "demo", testMatch: "**/demo.spec.ts", use: {
+        ...devices["Desktop Chrome"], baseURL: demoOrigin,
+        video: process.env.CAPTURE_DEMO === "1" ? { mode: "on", size: { width: 1280, height: 900 } } : "off",
+        launchOptions: { slowMo: process.env.CAPTURE_DEMO === "1" ? 380 : 0 },
+      },
+    },
+  ],
 });

@@ -1,0 +1,16 @@
+# The demo uses the ordinary API entry point and its own project-scoped volume.
+services:
+  frontend:
+    environment:
+      DEMO_ENABLED: "true"
+  backend:
+    environment:
+      DEMO_ENABLED: "true"
+      GOOGLE_CLIENT_ID: ""
+      GOOGLE_CLIENT_SECRET: ""
+      GOOGLE_CONNECTOR_CLIENT_ID: ""
+      GOOGLE_CONNECTOR_CLIENT_SECRET: ""
+      CONNECTOR_TOKEN_KEY: ""
+      OPENAI_ENABLED: "false"
+      OPENAI_API_KEY: ""
+      OPENAI_MODEL: ""

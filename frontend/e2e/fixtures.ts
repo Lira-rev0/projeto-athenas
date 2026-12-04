@@ -17,15 +17,17 @@ type TaskFixtures = {
   create: (title: string, input?: TaskInput) => Promise<Task>;
 };
 
-export const webOrigin = "http://127.0.0.1:3300";
-export const apiOrigin = "http://127.0.0.1:8300";
+import { apiOrigin, webOrigin } from "./origins";
+
+export { apiOrigin, webOrigin };
 
 export async function signIn(page: Page) {
   await page.goto("/login");
-  const provider = page.waitForRequest("http://localhost:8300/_oidc/authorize?*");
+  const provider = page.waitForRequest(`${apiOrigin.replace("127.0.0.1", "localhost")}/_oidc/authorize?*`);
   await page.getByRole("button", { name: "Entrar com Google" }).click();
   await provider;
   await expect(page.getByRole("button", { name: "Sair", exact: true })).toBeVisible();
+  await expect(page).toHaveURL("/hoje");
 }
 
 export const test = base.extend<{ tasks: TaskFixtures }>({

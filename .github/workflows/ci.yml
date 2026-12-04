@@ -119,7 +119,9 @@ jobs:
         run: docker compose --env-file frontend/e2e/compose.env -p athenas-e2e -f compose.yaml -f compose.e2e.yaml config --quiet
       - name: Start the isolated application
         run: docker compose --env-file frontend/e2e/compose.env -p athenas-e2e -f compose.yaml -f compose.e2e.yaml up --build --wait --wait-timeout 180
-      - name: Browser tests
+      - name: Start the credential-free demo for its browser journey
+        run: docker compose --env-file demo.env -p athenas-integrated-demo -f compose.yaml -f compose.demo.yaml up --build --wait --wait-timeout 180
+      - name: Run both Playwright projects
         working-directory: frontend
         run: pnpm test:e2e
       - name: Capture Compose diagnostics
@@ -139,6 +141,9 @@ jobs:
             e2e-artifacts/
           retention-days: 7
           if-no-files-found: ignore
+      - name: Stop the demo
+        if: always()
+        run: docker compose --env-file demo.env -p athenas-integrated-demo -f compose.yaml -f compose.demo.yaml stop
       - name: Remove only the isolated E2E stack and its volumes
         if: always()
         run: docker compose --env-file frontend/e2e/compose.env -p athenas-e2e -f compose.yaml -f compose.e2e.yaml down --volumes --remove-orphans
