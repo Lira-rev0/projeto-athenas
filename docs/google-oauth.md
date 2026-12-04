@@ -1,4 +1,4 @@
-# Configuração do login com Google
+# Login, consentimento Google e contexto do assistente
 
 O Athenas usa um cliente OAuth **Aplicativo da Web** para autenticar a conta Google e criar uma sessão própria. O consentimento solicita os escopos `openid email profile` para identificar a conta, consultar o endereço de e-mail verificado e mostrar o nome do perfil. [Google OpenID Connect](https://developers.google.com/identity/openid-connect/openid-connect)
 
@@ -70,3 +70,28 @@ Com ID ou segredo ausente, a tela informa que a entrada está desabilitada. A AP
 2. Entre com a conta Google autorizada e confira nome e e-mail após o retorno ao Athenas.
 3. Crie uma tarefa fictícia, recarregue a página e confirme que continua autenticado. Se houver outra conta de teste autorizada, confira que ela vê somente suas próprias tarefas.
 4. Use **Sair** e abra a página inicial novamente. Confirme o redirecionamento para o login. Em HTTPS, confira `Secure`, `HttpOnly` e `SameSite=Lax` no painel de cookies do navegador.
+
+## Autorizar Agenda e Gmail
+
+Depois do login, abra **Integrações** e autorize cada fonte. O Athenas confirma que a conta selecionada no Google tem o mesmo `sub` da sessão. A tentativa dura cinco minutos. O banco guarda o hash do estado e o vínculo com a sessão e a fonte. A troca usa PKCE S256. [Consentimento OAuth](https://developers.google.com/identity/protocols/oauth2/web-server) · [Identificador de conta](https://developers.google.com/identity/openid-connect/reference)
+
+1. No ambiente real de testes, habilite Calendar API e Gmail API em um projeto destinado aos conectores. Configure as contas de teste e um cliente Web para os conectores. Para isolar a revogação da autorização de login, use um projeto de conectores separado do projeto de identidade.
+2. Cadastre `{WEB_ORIGIN}/integrations/calendar/callback` e `{WEB_ORIGIN}/integrations/gmail/callback` nesse cliente. A URI pública aponta para o Next.js. Configure o proxy para omitir as queries dos callbacks nos logs.
+3. Defina `GOOGLE_CONNECTOR_CLIENT_ID`, `GOOGLE_CONNECTOR_CLIENT_SECRET` e `CONNECTOR_TOKEN_KEY` no ambiente privado do backend. A chave Fernet tem 32 bytes aleatórios codificados em Base64 URL-safe. Gere-a com `cryptography.fernet.Fernet.generate_key()` e armazene-a em um gerenciador de segredos. O Compose injeta os valores no serviço backend. A execução local com uvicorn também lê o arquivo privado `.env` da raiz.
+4. Autorize **Agenda** ou **Gmail** pela interface. Para o teste manual de Agenda, prepare uma ocorrência recorrente, um compromisso de dia inteiro e um cancelado. Para o teste de Gmail, marque com estrela uma mensagem pessoal de teste. Confira leitura, vínculo, recarga, remoção do vínculo e desconexão. A validação automatizada usa respostas HTTP e identidades fictícias.
+
+| Fonte | Permissão solicitada além de `openid` | Dados mostrados |
+| --- | --- | --- |
+| Calendar | `calendar.events.owned.readonly` | Agenda principal. Compromissos em andamento e futuros até o fim da janela de sete dias no fuso configurado. O servidor expande recorrências, omite cancelados e preserva datas civis nos eventos de dia inteiro. Até três páginas de 25 eventos. [Events.list](https://developers.google.com/workspace/calendar/api/v3/reference/events/list) |
+| Gmail | `gmail.metadata` | Até cinco mensagens com estrela. A projeção lê remetente, assunto e data por identificador. A seleção usa o rótulo `STARRED`. [Messages.list](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/list) · [Messages.get](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/get) |
+| Google Chat | Demonstração sintética | O endpoint real exige indicar um espaço acessível. Autenticação de usuário admite `chat.messages.readonly`. A modalidade de aplicação exige aprovação administrativa para a leitura e limita a visibilidade. A implementação real depende de seleção autorizada de espaços e revisão de permissões. [Spaces.messages.list](https://developers.google.com/workspace/chat/api/reference/rest/v1/spaces.messages/list) |
+
+Os access e refresh tokens ficam em um envelope autenticado que contém proprietário, fonte e expiração. Backups do banco e da chave exigem controles de acesso distintos. A rotação da chave nesta versão consiste em desconectar os conectores com a chave anterior, trocar a chave e obter novo consentimento. Ao desconectar uma fonte, a revogação confirmada pelo Google abrange o projeto inteiro. O Athenas remove então as duas conexões e os vínculos de Gmail daquele usuário. Em uma falha de revogação, a credencial local da fonte é removida e a interface orienta a revisar o acesso na conta Google. [Revogação no Google](https://developers.google.com/identity/protocols/oauth2/web-server#tokenrevoke)
+
+O banco persiste vínculos solicitados pelo usuário como identificadores de mensagem e de tarefa. Assunto, remetente e detalhes de eventos são lidos sob demanda. A publicação para usuários externos exige verificar os requisitos de escopos restritos, consentimento, política de privacidade e eventual avaliação de segurança aplicáveis ao Gmail. A demonstração utiliza somente fontes sintéticas. [Escopos Gmail](https://developers.google.com/workspace/gmail/api/auth/scopes) · [Política de dados do Workspace](https://developers.google.com/workspace/workspace-api-user-data-developer-policy) · [Verificação de escopos restritos](https://developers.google.com/identity/protocols/oauth2/production-readiness/restricted-scope-verification)
+
+## OpenAI e dados autorizados
+
+O backend aceita `OPENAI_ENABLED=true`, `OPENAI_API_KEY` e `OPENAI_MODEL` para uma conta com orçamento autorizado. Escolha no seu projeto um modelo que suporte saída estruturada na Responses API. Com o consentimento específico da pergunta, o adaptador transmite até 400 caracteres da pergunta e até dez tarefas do Athenas, com título abreviado, prioridade, estado e prazo. Calendar, Gmail e Chat ficam fora desse contexto. O modelo recebe índices locais e o servidor valida cada índice e reconstitui as referências pelo proprietário. O backend usa `store=false` e solicita até 256 tokens de saída. [Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create)
+
+O adaptador faz uma requisição por pergunta, com até duas simultâneas por processo. A configuração padrão permite 20 chamadas por dia UTC por processo e timeout HTTP de oito segundos. Ajuste `OPENAI_DAILY_CALLS` e `OPENAI_TIMEOUT_SECONDS` no backend para modificar esses limites. A cota em memória reinicia com o processo. Antes de liberar acesso real, configure o controle de consumo do projeto e valide com uma conta e orçamento autorizados. Falta de referências válidas, timeout, quota ou configuração aciona o assistente por regras. A validação local desse adaptador usa somente respostas simuladas.

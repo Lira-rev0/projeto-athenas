@@ -1,12 +1,22 @@
 # Projeto Athenas
 
-Quem coordena entregas precisa saber o que está pendente, o que já começou e onde agir em seguida. No Athenas, cada pessoa entra com o Google e acompanha suas próprias tarefas, prioridades e prazos em um painel adaptado para computador e celular.
+O Athenas reúne tarefas, compromissos e mensagens em um painel pessoal. Abra **Hoje** para decidir por onde começar, mova uma tarefa no Kanban e use o briefing ou o assistente para consultar as fontes que sustentam cada resposta.
 
-![Painel do Athenas mostrando três tarefas fictícias, totais por status e formulário de criação](docs/demo/painel.png)
+## Experimentar a demo
 
-[Vídeo curto do painel](docs/demo/jornada.webm) · [Versão para celular](docs/demo/celular.png) · [Roteiro para reproduzir a demonstração](docs/demo/README.md)
+Na raiz, com Docker Compose e as portas 3500, 8500 e 5535 livres, execute
 
-## Status da Fase 4B — login com Google e sessões
+```sh
+docker compose --env-file demo.env -p athenas-integrated-demo -f compose.yaml -f compose.demo.yaml up --build --wait
+```
+
+Abra a página de entrada e selecione **Entrar na demonstração**. Cada visitante recebe tarefas e referências fictícias em uma sessão própria. As alterações persistem após recarregar. O assistente da demo calcula respostas por regras, sem chave de API ou conta Google. [Abrir a demo local](http://127.0.0.1:3500/login) · [Jornada de três minutos](docs/demo/README.md)
+
+![Visão Hoje com tarefas, agenda e mensagens fictícias](docs/demo/mvp-hoje.png)
+
+[Vídeo da jornada](docs/demo/mvp-jornada.webm) · [Visão no celular](docs/demo/mvp-celular.png)
+
+## Funcionalidades
 
 Em 2 de dezembro de 2026, o responsável pelo projeto confirmou o login com uma conta Google real, a criação de uma tarefa fictícia, sua persistência após recarregar a página e o encerramento da sessão. A suíte automatizada e as capturas usam um provedor simulado e dados fictícios.
 
@@ -18,7 +28,9 @@ Em 2 de dezembro de 2026, o responsável pelo projeto confirmou o login com uma 
 - PostgreSQL em Docker, migrations versionadas e testes reais de persistência.
 - Testes E2E com Playwright e CI com GitHub Actions para backend, frontend e navegação.
 - Endpoints de saúde preservados: `GET /health` e `GET /health/database`.
-- Google Calendar, Gmail, Chat e uso de vetores continuam previstos no roadmap.
+- **Agenda e mensagens** exibem compromissos, remetentes e referências que o usuário pode associar ou remover de uma tarefa.
+- **Calendar e Gmail** têm adaptadores de leitura com consentimento separado do login. Google Chat fornece contexto fictício na demo. [Configuração e escopos](docs/google-oauth.md)
+- **Briefing e assistente** identificam fontes e lacunas. O adaptador opcional da OpenAI opera no backend com contexto permitido, configuração explícita e autorização de uso.
 
 O Compose publica portas em `127.0.0.1`. Uma implantação pública requer HTTPS, gestão de segredos e credenciais de banco com privilégios restritos. [Configuração OAuth](docs/google-oauth.md)
 
@@ -27,9 +39,11 @@ O Compose publica portas em `127.0.0.1`. Uma implantação pública requer HTTPS
 ```mermaid
 flowchart LR
     Browser[Navegador] --> Frontend[Next.js / React]
-    Frontend -->|Autenticação e tarefas pelo servidor| Backend[FastAPI]
+    Frontend -->|Sessão e workspace| Backend[FastAPI]
     Backend -->|Troca do código e chaves públicas| Google[Google OpenID Connect]
     Backend -->|SQLAlchemy + Psycopg| Database[(PostgreSQL + pgvector)]
+    Backend -.->|Consentimento separado| Workspace[Calendar e Gmail]
+    Backend -.->|Opt-in| OpenAI[OpenAI]
     Alembic[Alembic] -->|Migrations| Database
 ```
 
@@ -53,7 +67,7 @@ Para executar tudo em containers:
 
 Para desenvolver e executar as verificações fora dos containers, também é preciso ter Python 3.13 disponível via uv, uv, Node.js 24 e pnpm 12.4.1. Não é necessária uma instalação local de PostgreSQL.
 
-## Execução rápida com Docker
+## Executar com login Google
 
 Na raiz do repositório, copie o exemplo de configuração:
 
@@ -189,10 +203,21 @@ O override usa somente valores fictícios, banco e volume próprios, frontend em
 ```sh
 pnpm install --frozen-lockfile
 pnpm exec playwright install chromium
-pnpm test:e2e
+pnpm test:e2e --project=chromium
 ```
 
-No Linux, use `pnpm exec playwright install --with-deps chromium` para instalar também as dependências de sistema do navegador. Não é necessário um container permanente para o Playwright.
+Para testar ambas as jornadas, suba também a demo da seção inicial e execute `pnpm test:e2e` sem filtro. No Linux, `pnpm exec playwright install --with-deps chromium` instala o navegador e as dependências de sistema.
+
+Se as portas padrão dos testes já estiverem ocupadas, use outro nome de projeto e ajuste as portas para o Compose e o Playwright no mesmo terminal. Por exemplo, esta sequência de PowerShell mantém o banco de testes em um volume próprio e deixa a demo em 3500.
+
+```powershell
+$env:FRONTEND_PORT = "3501"
+$env:BACKEND_PORT = "8501"
+$env:POSTGRES_PORT = "5536"
+docker compose --env-file frontend/e2e/compose.env -p athenas-integrated-tests -f compose.yaml -f compose.e2e.yaml up --build --wait
+cd frontend
+pnpm test:e2e
+```
 
 Os cenários cobrem entrada, recusa de acesso anônimo, logout, expiração durante uma Server Action e os fluxos de CRUD da Fase 3. A fixture abre uma sessão pelo provedor simulado e remove somente as tarefas fictícias que criou no banco descartável.
 
@@ -324,4 +349,4 @@ As regras permanentes de contribuição estão em [AGENTS.md](AGENTS.md). Arquiv
 
 1. Integrar as entregas de tarefas, identidade, login e painel por Pull Requests e conferir a CI remota.
 2. Preparar um ambiente público HTTPS com credenciais de demonstração próprias. [Preparação para publicação](docs/demo/README.md#publicação)
-3. Conectar o Google Calendar com autorização de leitura separada. [Roadmap](docs/roadmap.md)
+3. Validar os adaptadores com contas de teste autorizadas e refinar o produto a partir do uso. [Roadmap](docs/roadmap.md)

@@ -1,4 +1,4 @@
-# Arquitetura do Athenas — Fase 4B
+# Arquitetura do Athenas
 
 ## Visão geral
 
@@ -12,10 +12,21 @@ flowchart LR
     Migration[Alembic] -->|Versiona o schema| DB
     User <-->|Login e callback| Google[Google OpenID Connect]
     API -->|Troca do código e JWKS| Google
-    API -. Futuro .-> OpenAI[OpenAI]
+    API -. Consentimento de leitura .-> Workspace[Gmail e Google Calendar]
+    API -. Ativação explícita .-> OpenAI[OpenAI]
 ```
 
-A ligação com a OpenAI representa planejamento.
+O workspace reúne as consultas por proprietário no FastAPI. A interface recebe tarefas, contagens, eventos, mensagens, referências e o estado de cada fonte. As rotas de vínculo e consulta do assistente validam a sessão e a origem. A configuração de demonstração seleciona fontes sintéticas e um volume PostgreSQL dedicado. O ponto de entrada OIDC simulado pertence exclusivamente aos testes.
+
+| API do workspace | Comportamento |
+| --- | --- |
+| `POST /auth/demo` | Verifica a origem, cria uma visita sintética ou reutiliza a sessão de demonstração ativa |
+| `GET /workspace` | Conta todas as tarefas abertas e vencidas do proprietário, ordena até dez tarefas por atenção e agrega eventos, mensagens e briefing |
+| `PUT /workspace/messages/{mensagem}/tasks/{tarefa}` | Confere se a mensagem está acessível e se a tarefa pertence ao usuário. Repetir a associação preserva um único vínculo |
+| `DELETE /workspace/messages/{mensagem}/tasks/{tarefa}` | Remove a referência daquele proprietário. A exclusão da tarefa também remove seus vínculos |
+| `POST /workspace/assistant` | Recebe pergunta e opção de usar OpenAI. Retorna modo, texto, referências navegáveis e lacunas de contexto |
+
+A migration `0005_workspace` cria os registros de visita e a chave estrangeira composta entre vínculo e tarefa. A `0006_connectors` separa credenciais criptografadas e tentativas de consentimento das sessões de login. Os cookies da demonstração têm nomes próprios, pois navegadores compartilham cookies entre portas do mesmo host.
 
 ## Frontend
 
@@ -151,6 +162,6 @@ Playwright executa os cenários anônimos e autenticados em Chromium contra o bu
 
 O workflow `.github/workflows/ci.yml` tem jobs independentes para backend, frontend e E2E, executados em Pull Requests e pushes para `main`. Backend valida pytest sem banco, Ruff, formatação, divergências entre models e migrations com `alembic check` e integração real com PostgreSQL 17/pgvector após migrations. Frontend valida instalação pelo lockfile, ESLint, TypeScript e build. E2E sobe a stack de testes, instala Chromium, executa a suíte e publica diagnósticos de falha. Todos usam configurações fictícias; não exigem secrets nem fazem deploy.
 
-## Evolução prevista
+## Validação dos provedores
 
-A validação com uma conta real depende de configuração manual no Google Cloud. As integrações Google Workspace e OpenAI vêm depois da validação do login e da autorização. [Configuração OAuth e operação](google-oauth.md)
+As credenciais de login e de conectores têm finalidades distintas. Os testes dos adaptadores substituem o transporte do provedor. Uma validação de ponta a ponta com dados reais requer configuração, conta de teste e consentimento próprios. [Configuração OAuth e operação](google-oauth.md)

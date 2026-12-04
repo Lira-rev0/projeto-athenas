@@ -18,6 +18,7 @@ Antes de implementar mudanças relevantes, leia:
 - `docs/product.md`: visão, problema, escopo e princípios do produto;
 - `docs/architecture.md`: arquitetura técnica atual;
 - `docs/roadmap.md`: sequência de evolução planejada.
+- `docs/portfolio-strategy.md`: referência estratégica da missão integrada. O README e a suíte local registram o estado executável.
 
 O conteúdo atual do repositório tem prioridade sobre contexto de conversas anteriores.
 
@@ -27,7 +28,7 @@ Quando uma implementação alterar produto, arquitetura ou roadmap, atualize som
 
 ## Visao do produto
 
-O Athenas deve futuramente integrar fontes como:
+O workspace agrega as seguintes fontes conforme a sessão, as permissões e o modo de execução:
 
 - Gmail
 - Google Calendar

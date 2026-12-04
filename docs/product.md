@@ -100,17 +100,16 @@ O Athenas atualmente possui:
 - validação automática com GitHub Actions;
 - execução reproduzível com Docker.
 
-O login com Google libera o fluxo de tarefas no navegador. A sessão identifica o proprietário e o backend restringe a leitura e as alterações às tarefas da conta conectada.
+A entrada com Google e a entrada de demonstração usam sessões revogáveis. No workspace **Hoje**, as tarefas vencidas e prioritárias aparecem ao lado de compromissos, mensagens e um briefing. Uma pessoa pode associar manualmente uma mensagem a uma tarefa, recarregar a página e seguir o vínculo ou removê-lo.
+
+O assistente por regras responde sobre prioridades, compromissos e mensagens. Cada referência abre o item consultado. A opção OpenAI permite ordenar tarefas próprias mediante autorização por pergunta. A demo contém exemplos de Calendar, Gmail e Chat e usa apenas a resposta por regras.
 
 ## Capacidades planejadas
 
 A evolução prevista inclui:
 
-- integração com Google Calendar;
-- integração com Gmail;
-- integração com Google Chat;
-- assistente com OpenAI;
-- contexto estruturado entre diferentes fontes;
+- validação dos adaptadores Calendar, Gmail e OpenAI com credenciais autorizadas;
+- leitura real de espaços autorizados do Google Chat;
 - automações controladas pelo usuário;
 - deploy e observabilidade.
 

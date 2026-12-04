@@ -1,6 +1,6 @@
 # Roadmap — Projeto Athenas
 
-Este documento registra a direção atual do desenvolvimento do Athenas.
+O MVP reúne a jornada de entrada, tarefas/Kanban, agenda, mensagens, briefing, assistente e gerenciamento das fontes. A demo permite experimentar essa jornada com dados fictícios. [Roteiro local](demo/README.md) · [Estratégia de portfólio](portfolio-strategy.md)
 
 O roadmap não é imutável. As fases podem ser ajustadas conforme o produto evolui, desde que mudanças relevantes sejam documentadas.
 
@@ -146,9 +146,9 @@ Nenhuma integração com e-mails ou calendários reais deve ocorrer antes desta 
 
 ---
 
-## Fase 5 — Google Calendar ⏳
+## Fase 5 — Google Calendar 🚧
 
-Objetivo: realizar a primeira integração externa de produtividade.
+O adaptador consulta a agenda principal mediante consentimento de leitura separado. A demo e os testes cobrem eventos normalizados. Falta validar o provedor com uma conta de teste.
 
 Planejado:
 
@@ -165,9 +165,9 @@ O usuário consegue consultar tarefas e compromissos no mesmo produto.
 
 ---
 
-## Fase 6 — Gmail ⏳
+## Fase 6 — Gmail 🚧
 
-Objetivo: incorporar contexto relevante de e-mail.
+O adaptador lê metadados de mensagens marcadas com estrela. O usuário cria e remove vínculos com tarefas. O consentimento ao vivo e os requisitos do Google para distribuição são os próximos marcos.
 
 Planejado:
 
@@ -181,9 +181,9 @@ Evitar transformar automaticamente todo e-mail em tarefa.
 
 ---
 
-## Fase 7 — Assistente de IA ⏳
+## Fase 7 — Assistente de IA 🚧
 
-Objetivo: adicionar inteligência artificial sobre dados estruturados e autorizados.
+Briefing e assistente por regras utilizam dados e referências da sessão. O adaptador OpenAI ordena um conjunto limitado de tarefas autorizadas e valida os índices devolvidos. Falta validar uma chamada real com aprovação de custo.
 
 Planejado:
 
@@ -199,9 +199,9 @@ RAG, embeddings e pgvector devem ser adicionados somente se houver caso de uso q
 
 ---
 
-## Fase 8 — Google Chat e novas fontes ⏳
+## Fase 8 — Google Chat e novas fontes 🚧
 
-Objetivo: ampliar as fontes de contexto disponíveis ao Athenas.
+Mensagens fictícias de Chat participam da vinculação e do briefing. A leitura de espaços reais depende da definição de escopo e permissões.
 
 Planejado:
 
