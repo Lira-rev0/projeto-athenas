@@ -10,7 +10,7 @@ import { initialActionState, taskListHref, taskPriorities, taskStatuses, type Ta
 
 const subscribeToClient = () => () => {};
 
-function Deadline({ value }: { value: string }) {
+export function Deadline({ value }: { value: string }) {
   const isClient = useSyncExternalStore(subscribeToClient, () => true, () => false);
   const formatted = new Intl.DateTimeFormat("pt-BR", {
     dateStyle: "short",
@@ -87,10 +87,11 @@ function TaskCard({ task, formAction, pending, onSaved }: {
   );
 }
 
-function TaskFilters({ query }: { query: TaskQuery }) {
+export function TaskFilters({ query }: { query: TaskQuery }) {
   return (
     <form className="task-filters" action="/" method="get" aria-label="Filtrar tarefas" key={`${query.status}-${query.priority}`}>
       <input type="hidden" name="page" value="1" />
+      {query.view && <input type="hidden" name="view" value={query.view} />}
       <input type="hidden" name="page_size" value={query.page_size} />
       <div>
         <label htmlFor="filter-status">Filtrar por status</label>
@@ -108,7 +109,7 @@ function TaskFilters({ query }: { query: TaskQuery }) {
       </div>
       <div className="filter-actions">
         <button type="submit">Aplicar filtros</button>
-        {(query.status || query.priority) && <Link className="text-link" href={taskListHref({ page: 1, page_size: query.page_size })}>Limpar filtros</Link>}
+        {(query.status || query.priority) && <Link className="text-link" href={taskListHref({ view: query.view, page: 1, page_size: query.page_size })}>Limpar filtros</Link>}
       </div>
     </form>
   );

@@ -34,6 +34,7 @@ export type TaskPage = {
 };
 
 export type TaskQuery = {
+  view?: "kanban";
   page: number;
   page_size: number;
   status?: TaskStatus;
@@ -49,8 +50,18 @@ export function taskQueryParams(query: TaskQuery): URLSearchParams {
   return params;
 }
 
-export function taskListHref(query: TaskQuery): string {
-  return `/?${taskQueryParams(query)}`;
+export type ColumnPages = Partial<Record<TaskStatus, number>>;
+
+export function taskListHref(query: TaskQuery, columns: ColumnPages = {}): string {
+  const params = taskQueryParams(query);
+  if (query.view === "kanban") {
+    params.delete("page");
+    params.set("view", "kanban");
+    for (const [status, page] of Object.entries(columns)) {
+      if (page > 1) params.set(`p_${status}`, String(page));
+    }
+  }
+  return `/?${params}`;
 }
 
 export type TaskActionState = {

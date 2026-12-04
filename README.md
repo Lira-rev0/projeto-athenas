@@ -12,6 +12,7 @@ Em 2 de dezembro de 2026, o responsável pelo projeto confirmou o login com uma 
 
 - API REST de tarefas com criação, filtros, paginação, detalhe, atualização e exclusão por proprietário.
 - Resumo por status calculado no PostgreSQL para a conta autenticada. Cada contador abre a lista correspondente, inclusive quando há mais tarefas do que cabem na página.
+- Alternância entre lista e Kanban. No quadro, arraste o cartão para outra coluna ou escolha o status em **Mover para**. Cada coluna tem paginação própria. A URL guarda o modo, os filtros e as páginas abertas.
 - Login Google OpenID Connect com Authorization Code, PKCE e sessões revogáveis. O usuário local é identificado pelo `sub` validado.
 - A interface identifica a conta, permite encerrar a sessão e mantém os fluxos de criação, edição, filtros e paginação.
 - PostgreSQL em Docker, migrations versionadas e testes reais de persistência.

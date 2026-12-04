@@ -129,6 +129,36 @@ footer span { white-space: nowrap; }
 footer p { margin: 0; text-align: right; max-width: 450px; }
 .loading-page { display: flex; align-items: center; justify-content: center; gap: 15px; min-height: 70vh; color: var(--muted); }
 
+.view-switch { display: inline-flex; gap: 3px; padding: 3px; margin-bottom: 16px; border: 1px solid var(--line); border-radius: 8px; background: white; }
+.view-switch a { padding: 9px 17px; border-radius: 5px; font-size: 14px; text-decoration: none; }
+.view-switch a[aria-current] { background: var(--ink); color: white; }
+.board-workspace { grid-template-columns: minmax(0, 1fr); }
+.board-workspace .create-panel { width: min(100%, 530px); }
+.kanban .task-filters { max-width: 700px; }
+.kanban-columns { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; }
+.kanban-lane { --lane-color: #b58b4e; background: #f5f5ef; padding: 12px; min-height: 160px; border-top: 4px solid var(--lane-color); border-radius: 7px; }
+.lane-em_andamento { --lane-color: #6288aa; background: #f0f4f6; }
+.lane-concluida { --lane-color: #659375; background: #f0f5ef; }
+.lane-cancelada { --lane-color: #978f91; background: #f5f2f2; }
+.drop-target { outline: 2px dashed var(--accent); outline-offset: -3px; }
+.lane-heading, .lane-pages { display: flex; gap: 8px; justify-content: space-between; align-items: center; }
+.lane-heading h3 { font-size: 15px; font-weight: 600; }
+.lane-heading span { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.lane-cards { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 10px; }
+.kanban-card { padding: 13px; border: 1px solid var(--line); border-radius: 7px; background: white; overflow-wrap: anywhere; cursor: grab; }
+.kanban-card:active { cursor: grabbing; }
+.kanban-card h4 { font-size: 16px; line-height: 1.35; margin: 8px 0 0; }
+.move-task { margin: 15px 0 0; border-top: 1px solid var(--line); padding-top: 10px; color: var(--muted); }
+.move-task select { margin-top: 5px; }
+.lane-empty, .lane-pages { font-size: 12px; color: var(--muted); margin: 14px 0 0; }
+.lane-pages a { color: var(--accent); padding-block: 8px; }
+@media (max-width: 980px) { .kanban-columns { grid-template-columns: repeat(2, minmax(0,1fr)); } }
+@media (max-width: 560px) {
+  .kanban-columns { grid-template-columns: minmax(0,1fr); }
+  .kanban-lane { min-height: 86px; }
+  .move-task select { min-height: 44px; font-size: 16px; }
+}
+
 @media (max-width: 960px) {
   .shell { padding: 0 28px; }
   .workspace { gap: 18px; }
