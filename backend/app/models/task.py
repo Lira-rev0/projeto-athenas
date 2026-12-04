@@ -2,7 +2,17 @@ from datetime import datetime
 from enum import StrEnum
 from uuid import UUID, uuid4
 
-from sqlalchemy import CheckConstraint, DateTime, Enum, ForeignKey, Index, String, func, text
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Index,
+    String,
+    UniqueConstraint,
+    func,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -63,6 +73,7 @@ class Task(Base):
     )
 
     __table_args__ = (
+        UniqueConstraint("owner_id", "id", name="uq_tasks_owner_id_id"),
         CheckConstraint("length(btrim(title)) > 0", name="ck_tasks_title"),
         CheckConstraint(
             "owner_id IS NOT NULL", name="ck_tasks_owner_required", postgresql_not_valid=True

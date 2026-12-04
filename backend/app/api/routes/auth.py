@@ -1,12 +1,12 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, ConfigDict
 
 from app.api.auth import AuthDB, AuthSettings, CurrentUser, cookie_name, require_web_origin
-from app.services import auth
+from app.services import auth, demo
 from app.services.google_oidc import GoogleOIDC, InvalidGoogleIdentity
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -18,6 +18,7 @@ class SessionProfile(BaseModel):
     id: UUID
     email: str
     display_name: str | None
+    demo: bool = False
 
 
 def get_google_provider(request: Request) -> GoogleOIDC:
@@ -47,7 +48,25 @@ def _cookie(
 
 @router.get("/status")
 def oauth_status(settings: AuthSettings) -> dict[str, bool]:
-    return {"google_configured": settings.google_configured}
+    return {"google_configured": settings.google_configured, "demo_enabled": settings.demo_enabled}
+
+
+@router.post("/demo", dependencies=[Depends(require_web_origin)], response_class=RedirectResponse)
+def start_demo(request: Request, settings: AuthSettings, session: AuthDB) -> RedirectResponse:
+    if not settings.demo_enabled:
+        raise HTTPException(404, "Demonstração desabilitada")
+    existing = auth.secret_hash(request.cookies.get(cookie_name("session", settings)))
+    visitor = auth.session_user(session, existing) if existing else None
+    response = _redirect("/hoje")
+    if (
+        visitor is not None
+        and visitor.google_sub is None
+        and demo.active_visitor(session, visitor.id)
+    ):
+        return response
+    token = demo.create_visitor(session, settings.demo_session_max_age)
+    _cookie(response, "session", token, settings.demo_session_max_age, settings)
+    return response
 
 
 @router.post("/google", dependencies=[Depends(require_web_origin)], response_class=RedirectResponse)
@@ -104,12 +123,17 @@ def google_callback(
 
 @router.get("/session", response_model=SessionProfile)
 def read_session(user: CurrentUser) -> SessionProfile:
-    return SessionProfile.model_validate(user)
+    return SessionProfile.model_validate(user).model_copy(update={"demo": user.google_sub is None})
 
 
 @router.post("/logout", dependencies=[Depends(require_web_origin)], response_class=RedirectResponse)
 def logout(request: Request, settings: AuthSettings, session: AuthDB) -> RedirectResponse:
-    auth.revoke_session(session, request.cookies.get(cookie_name("session", settings)))
+    token = request.cookies.get(cookie_name("session", settings))
+    if settings.demo_enabled and (hashed := auth.secret_hash(token)):
+        visitor = auth.session_user(session, hashed)
+        if visitor is not None and visitor.google_sub is None:
+            demo.remove_visitor(session, visitor.id)
+    auth.revoke_session(session, token)
     response = _redirect("/login")
     _cookie(response, "session", "", 0, settings)
     _cookie(response, "oauth", "", 0, settings)

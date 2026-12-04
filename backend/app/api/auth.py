@@ -7,6 +7,7 @@ from app.core.config import Settings
 from app.db.session import get_session
 from app.models.user import User
 from app.services.auth import secret_hash, session_user
+from app.services.demo import active_visitor
 
 AuthDB = Annotated[Session, Depends(get_session, scope="function")]
 
@@ -20,7 +21,8 @@ AuthSettings = Annotated[Settings, Depends(get_settings)]
 
 def cookie_name(kind: str, settings: Settings) -> str:
     prefix = "__Host-" if settings.secure_cookies else ""
-    return f"{prefix}athenas_{kind}"
+    namespace = "athenas_demo" if settings.demo_enabled else "athenas"
+    return f"{prefix}{namespace}_{kind}"
 
 
 def require_web_origin(request: Request, settings: AuthSettings) -> None:
@@ -46,7 +48,10 @@ def get_current_user(
     session: AuthDB,
 ) -> User:
     user = session_user(session, token_hash)
-    if user is None:
+    # Um cookie da demo só é aceito na instalação de demonstração.
+    if user is None or settings.demo_enabled != (user.google_sub is None):
+        raise _authentication_required()
+    if settings.demo_enabled and not active_visitor(session, user.id):
         raise _authentication_required()
     if request.method not in {"GET", "HEAD", "OPTIONS"}:
         require_web_origin(request, settings)

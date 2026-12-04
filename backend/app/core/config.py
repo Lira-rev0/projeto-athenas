@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     web_origin: str = "http://localhost:3000"
     google_client_id: str = ""
     google_client_secret: SecretStr = SecretStr("")
+    demo_enabled: bool = False
+    demo_session_max_age: int = Field(default=4 * 60 * 60, ge=60, le=24 * 60 * 60)
     session_max_age: int = Field(default=8 * 60 * 60, ge=60, le=7 * 24 * 60 * 60)
 
     @field_validator("web_origin")
@@ -38,7 +40,7 @@ class Settings(BaseSettings):
 
     @property
     def google_configured(self) -> bool:
-        return bool(
+        return not self.demo_enabled and bool(
             self.google_client_id.strip() and self.google_client_secret.get_secret_value().strip()
         )
 

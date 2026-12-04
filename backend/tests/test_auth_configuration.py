@@ -16,7 +16,7 @@ def test_login_fails_closed_without_complete_credentials(client_id: str, secret:
     )
     with TestClient(create_app(settings), follow_redirects=False) as client:
         status = client.get("/auth/status")
-        assert status.json() == {"google_configured": False}
+        assert status.json() == {"google_configured": False, "demo_enabled": False}
         assert status.headers["cache-control"] == "no-store"
         attempt = client.post("/auth/google", headers={"Origin": settings.web_origin})
         assert attempt.status_code == 303

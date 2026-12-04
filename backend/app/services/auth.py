@@ -86,9 +86,12 @@ def upsert_google_user(session: Session, identity: GoogleIdentity) -> User:
     ).one()
 
 
-def create_session(session: Session, user_id: UUID, max_age: int) -> str:
+def create_session(
+    session: Session, user_id: UUID, max_age: int, *, prune_expired: bool = True
+) -> str:
     token = new_secret()
-    session.execute(delete(AuthSession).where(AuthSession.expires_at <= func.now()))
+    if prune_expired:
+        session.execute(delete(AuthSession).where(AuthSession.expires_at <= func.now()))
     session.add(
         AuthSession(
             token_hash=secret_hash(token),

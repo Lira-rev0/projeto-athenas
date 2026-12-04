@@ -112,6 +112,7 @@ def test_profile_session_hash_first_login_and_account_refresh(browser, auth_engi
         "id": first.json()["id"],
         "email": "second@example.test",
         "display_name": None,
+        "demo": False,
     }
     assert browser.cookies[COOKIE] != first_token
     with Session(auth_engine) as database:
