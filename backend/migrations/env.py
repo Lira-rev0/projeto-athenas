@@ -5,7 +5,10 @@ from alembic import context
 from app.core.config import Settings
 from app.db.base import Base
 from app.db.session import create_database_engine
+from app.models import connectors, workspace  # noqa: F401 -- registra as tabelas do workspace
+from app.models.auth import AuthSession, OAuthAttempt  # noqa: F401 -- registra os modelos
 from app.models.task import Task  # noqa: F401 -- registra o modelo no metadata do Alembic
+from app.models.user import User  # noqa: F401 -- registra o modelo no metadata do Alembic
 
 config = context.config
 if config.config_file_name is not None:

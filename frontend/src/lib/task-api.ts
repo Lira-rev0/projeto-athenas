@@ -1,22 +1,27 @@
 import "server-only";
 
-import type { Task } from "@/lib/tasks";
+import { backendRequest } from "@/lib/backend";
+import { taskQueryParams, type TaskPage, type TaskQuery, type TaskStatus } from "@/lib/tasks";
 
-export async function taskRequest(path = "", init?: RequestInit): Promise<Response> {
-  const baseUrl = process.env.API_BASE_URL ?? "http://127.0.0.1:8000";
-
-  return fetch(new URL(`/tasks${path}`, baseUrl), {
-    ...init,
-    cache: "no-store",
-    signal: AbortSignal.timeout(8000),
-  });
+export function taskRequest(path = "", init?: RequestInit): Promise<Response> {
+  return backendRequest(`/tasks${path}`, init);
 }
 
-export async function listTasks(): Promise<Task[] | null> {
+export async function taskSummary(): Promise<Record<TaskStatus, number> | null> {
   try {
-    const response = await taskRequest();
+    const response = await taskRequest("/summary");
+    return response.ok ? await response.json() : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function listTasks(query: TaskQuery): Promise<TaskPage | "authentication-required" | null> {
+  try {
+    const response = await taskRequest(`?${taskQueryParams(query)}`);
+    if (response.status === 401) return "authentication-required";
     if (!response.ok) return null;
-    return (await response.json()) as Task[];
+    return (await response.json()) as TaskPage;
   } catch {
     return null;
   }

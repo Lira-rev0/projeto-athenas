@@ -5,8 +5,11 @@ description = "API do Projeto Athenas"
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "alembic>=1.16,<2",
+    "cryptography>=46,<51",
     "fastapi>=0.115,<1",
+    "httpx2>=2,<3",
     "psycopg[binary]>=3.2,<4",
+    "pyjwt[crypto]>=2.13,<3",
     "pydantic>=2.11,<3",
     "pydantic-settings>=2.9,<3",
     "sqlalchemy>=2.0,<2.1",
@@ -15,7 +18,6 @@ dependencies = [
 
 [dependency-groups]
 dev = [
-    "httpx2>=2,<3",
     "pytest>=8.3,<10",
     "ruff>=0.11,<1",
 ]

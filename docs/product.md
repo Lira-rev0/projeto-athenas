@@ -86,26 +86,30 @@ O Athenas atualmente possui:
 - migrations com Alembic;
 - domínio de tarefas;
 - criação de tarefas;
-- listagem de tarefas;
+- listagem paginada de tarefas;
+- totais por status para todas as tarefas da conta e acesso à primeira página de cada status;
+- edição de título, descrição, prioridade, prazo e status;
+- filtros combináveis por status e prioridade na interface;
 - atualização de status;
 - exclusão;
 - prioridades;
 - prazos;
 - testes automatizados;
 - testes de integração com PostgreSQL;
+- testes E2E de navegador com Playwright;
+- validação automática com GitHub Actions;
 - execução reproduzível com Docker.
+
+A entrada com Google e a entrada de demonstração usam sessões revogáveis. No workspace **Hoje**, as tarefas vencidas e prioritárias aparecem ao lado de compromissos, mensagens e um briefing. Uma pessoa pode associar manualmente uma mensagem a uma tarefa, recarregar a página e seguir o vínculo ou removê-lo.
+
+O assistente por regras responde sobre prioridades, compromissos e mensagens. Cada referência abre o item consultado. A opção OpenAI permite ordenar tarefas próprias mediante autorização por pergunta. A demo contém exemplos de Calendar, Gmail e Chat e usa apenas a resposta por regras.
 
 ## Capacidades planejadas
 
 A evolução prevista inclui:
 
-- experiência mais completa de gestão de tarefas;
-- autenticação e usuários;
-- integração com Google Calendar;
-- integração com Gmail;
-- integração com Google Chat;
-- assistente com OpenAI;
-- contexto estruturado entre diferentes fontes;
+- validação dos adaptadores Calendar, Gmail e OpenAI com credenciais autorizadas;
+- leitura real de espaços autorizados do Google Chat;
 - automações controladas pelo usuário;
 - deploy e observabilidade.
 

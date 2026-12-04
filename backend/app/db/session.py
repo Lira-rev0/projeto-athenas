@@ -37,7 +37,7 @@ def get_session(engine: Annotated[Engine, Depends(get_engine)]) -> Iterator[Sess
                 raise
     except SQLAlchemyError:
         # Excecoes SQL podem conter credenciais e valores privados dos parametros.
-        logger.warning("Task database operation failed")
+        logger.warning("Database operation failed")
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Database unavailable",

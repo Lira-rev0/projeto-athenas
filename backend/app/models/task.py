@@ -2,10 +2,21 @@ from datetime import datetime
 from enum import StrEnum
 from uuid import UUID, uuid4
 
-from sqlalchemy import CheckConstraint, DateTime, Enum, String, func, text
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Index,
+    String,
+    UniqueConstraint,
+    func,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
+from app.models.user import User
 
 
 class TaskStatus(StrEnum):
@@ -24,10 +35,12 @@ class TaskPriority(StrEnum):
 
 class Task(Base):
     __tablename__ = "tasks"
-    __table_args__ = (CheckConstraint("length(btrim(title)) > 0", name="ck_tasks_title"),)
 
     id: Mapped[UUID] = mapped_column(
         primary_key=True, default=uuid4, server_default=text("gen_random_uuid()")
+    )
+    owner_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey(User.id, name="fk_tasks_owner_id_users", ondelete="RESTRICT")
     )
     title: Mapped[str] = mapped_column(String(200))
     description: Mapped[str | None] = mapped_column(String(5000))
@@ -57,4 +70,13 @@ class Task(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    __table_args__ = (
+        UniqueConstraint("owner_id", "id", name="uq_tasks_owner_id_id"),
+        CheckConstraint("length(btrim(title)) > 0", name="ck_tasks_title"),
+        CheckConstraint(
+            "owner_id IS NOT NULL", name="ck_tasks_owner_required", postgresql_not_valid=True
+        ),
+        Index("ix_tasks_owner_created_id", owner_id, created_at.desc(), id.desc()),
     )
