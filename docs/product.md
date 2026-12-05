@@ -109,7 +109,7 @@ O assistente por regras responde sobre prioridades, compromissos e mensagens. Ca
 A evolução prevista inclui:
 
 - validação dos adaptadores Calendar, Gmail e OpenAI com credenciais autorizadas;
-- leitura real de espaços autorizados do Google Chat;
+- validação do Google Chat com contas autorizadas e refinamento da seleção de conversas;
 - automações controladas pelo usuário;
 - deploy e observabilidade.
 

@@ -28,6 +28,8 @@ O workspace reúne as consultas por proprietário no FastAPI. A interface recebe
 
 A migration `0005_workspace` cria os registros de visita e a chave estrangeira composta entre vínculo e tarefa. A `0006_connectors` separa credenciais criptografadas e tentativas de consentimento das sessões de login. Os cookies da demonstração têm nomes próprios, pois navegadores compartilham cookies entre portas do mesmo host.
 
+A revisão `0007_chat_selection` guarda as conversas selecionadas por proprietário e acrescenta origem e conversa aos vínculos. A seleção é serializada com desconexões. A associação de uma mensagem de Chat verifica novamente a seleção sob bloqueio compartilhado antes da gravação. Deste modo, a remoção de uma conversa também limpa seus vínculos sob concorrência. Cada fonte tem autorização própria. A revogação confirmada pelo Google abrange todos os escopos do projeto.
+
 ## Frontend
 
 Next.js App Router funciona como backend para o frontend (BFF). O navegador usa a mesma origem para login, callback, logout e tarefas. O Next.js encaminha as operações de autenticação e os cookies do Athenas ao FastAPI pela rede interna. As rotas do Next.js encaminham separadamente cada `Set-Cookie` e o redirecionamento gerado pelo FastAPI. Esse desenho reaproveita a integração das Server Actions e centraliza validação de identidade, emissão de sessões e autorização no FastAPI.

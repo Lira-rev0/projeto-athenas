@@ -108,6 +108,7 @@ def create_visitor(session: Session, max_age: int) -> str:
             owner_id=owner_id,
             message_id=uuid5(owner_id, "design-chat"),
             task_id=uuid5(owner_id, "agenda"),
+            source="chat",
         )
     )
     return create_session(session, owner_id, max_age, prune_expired=False)

@@ -66,6 +66,18 @@ def test_calendar_window_expands_recurrences_and_pages():
     assert not events[1]["all_day"] and events[1]["start"].endswith("-03:00")
 
 
+@pytest.mark.parametrize("status", [200, 204])
+def test_gmail_without_starred_messages_returns_empty_selection(status):
+    def serve(request):
+        assert "resultSizeEstimate" in request.url.params["fields"]
+        if status == 204:
+            return httpx2.Response(204)
+        return httpx2.Response(200, json={"resultSizeEstimate": 0})
+
+    with httpx2.Client(transport=httpx2.MockTransport(serve)) as client:
+        assert google.gmail_messages(client, "fictional", uuid4(), monotonic() + 4) == []
+
+
 def test_gmail_only_reads_starred_metadata_with_owner_bound_ids():
     def serve(request):
         assert request.headers["Authorization"] == "Bearer test"

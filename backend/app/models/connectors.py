@@ -25,3 +25,12 @@ class ConnectorGrant(Base):
     )
     provider: Mapped[str] = mapped_column(String(12), primary_key=True)
     ciphertext: Mapped[bytes] = mapped_column(LargeBinary)
+
+
+class ChatSelection(Base):
+    __tablename__ = "chat_selections"
+
+    owner_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    space_name: Mapped[str] = mapped_column(String(160), primary_key=True)

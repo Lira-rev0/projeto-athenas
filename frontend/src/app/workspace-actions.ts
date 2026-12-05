@@ -10,6 +10,31 @@ import type { AssistantReply } from "@/lib/workspace";
 const uuid = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
 export type QuestionState = { error?: string; reply?: AssistantReply; question?: string };
 
+export async function changeChatSelection(_previous: TaskActionState, form: FormData): Promise<TaskActionState> {
+  await requireSession();
+  const name = String(form.get("space_name") ?? "");
+  const operation = form.get("operation");
+  if (!/^spaces\/[A-Za-z0-9_-]{1,128}$/.test(name) || !["include", "exclude"].includes(String(operation))) {
+    return { status: "error", message: "Selecione uma conversa válida." };
+  }
+  let response: Response;
+  try {
+    response = await backendRequest(`/integrations/chat/spaces/${name.split("/")[1]}`, {
+      method: operation === "include" ? "PUT" : "DELETE",
+    });
+  } catch {
+    return { status: "error", message: "Não foi possível confirmar a seleção. Atualize a página." };
+  }
+  if (response.status === 401) redirect("/login?erro=sessao");
+  if (!response.ok) return { status: "error", message: response.status === 422
+    ? "Selecione no máximo cinco conversas." : "Não foi possível alterar a seleção. Confira sua conexão com o Google Chat." };
+  revalidatePath("/integracoes");
+  revalidatePath("/mensagens");
+  revalidatePath("/hoje");
+  revalidatePath("/briefing");
+  return { status: "success", message: operation === "include" ? "Conversa incluída." : "Conversa removida e vínculos locais apagados." };
+}
+
 export async function changeMessageLink(_previous: TaskActionState, form: FormData): Promise<TaskActionState> {
   await requireSession();
   const messageId = String(form.get("message_id") ?? "");

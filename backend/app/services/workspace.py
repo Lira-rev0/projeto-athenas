@@ -8,7 +8,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
-from app.models.connectors import ConnectorGrant
+from app.models.connectors import ChatSelection, ConnectorGrant
 from app.models.task import Task, TaskPriority, TaskStatus
 from app.models.user import User
 from app.models.workspace import MessageTask
@@ -125,24 +125,46 @@ def change_link(
     session: Session, user: User, settings: Settings, message_id: UUID, task_id: UUID, *, add: bool
 ) -> None:
     # A remoção continua disponível mesmo que o provedor já não apresente a mensagem.
-    if add and not any(m.id == message_id for m in _sources(session, user, settings).messages):
-        raise HTTPException(404, "Mensagem não encontrada")
+    message = None
+    if add:
+        message = next(
+            (m for m in _sources(session, user, settings).messages if m.id == message_id), None
+        )
+        if message is None:
+            raise HTTPException(404, "Mensagem não encontrada")
     if add and not settings.demo_enabled:
-        # A desconexão pode ocorrer durante a leitura do Gmail. Preserve a limpeza
+        # A desconexão pode ocorrer durante a leitura da mensagem. Preserve a limpeza
         # dos vínculos mesmo quando uma associação e uma revogação chegam juntas.
         grant = session.scalar(
             select(ConnectorGrant.owner_id)
-            .where(ConnectorGrant.owner_id == user.id, ConnectorGrant.provider == "gmail")
+            .where(ConnectorGrant.owner_id == user.id, ConnectorGrant.provider == message.source)
             .with_for_update(read=True)
         )
         if grant is None:
             raise HTTPException(404, "Mensagem não encontrada")
+        if message.source == "chat":
+            selection = session.scalar(
+                select(ChatSelection.space_name)
+                .where(
+                    ChatSelection.owner_id == user.id,
+                    ChatSelection.space_name == message.chat_space,
+                )
+                .with_for_update(read=True)
+            )
+            if selection is None:
+                raise HTTPException(404, "Conversa não selecionada")
     if get_task(session, user.id, task_id, for_update=True) is None:
         raise HTTPException(404, "Tarefa não encontrada")
     if add:
         session.execute(
             insert(MessageTask)
-            .values(owner_id=user.id, message_id=message_id, task_id=task_id)
+            .values(
+                owner_id=user.id,
+                message_id=message_id,
+                task_id=task_id,
+                source=message.source,
+                chat_space=message.chat_space,
+            )
             .on_conflict_do_nothing()
         )
     else:

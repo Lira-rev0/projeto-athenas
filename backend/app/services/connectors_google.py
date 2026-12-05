@@ -11,6 +11,8 @@ import httpx2
 SCOPES = {
     "calendar": "https://www.googleapis.com/auth/calendar.events.owned.readonly",
     "gmail": "https://www.googleapis.com/auth/gmail.metadata",
+    "chat": "https://www.googleapis.com/auth/chat.spaces.readonly "
+    "https://www.googleapis.com/auth/chat.messages.readonly",
 }
 AUTHORIZE = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN = "https://oauth2.googleapis.com/token"
@@ -48,6 +50,8 @@ def read(client, url: str, token: str, deadline: float, params=None) -> dict:
                 continue
             if not reply.is_success:
                 raise ProviderError(reason(reply.status_code))
+            if reply.status_code == 204:
+                return {}
             payload = reply.json()
             if not isinstance(payload, dict):
                 raise ProviderError()
@@ -131,7 +135,7 @@ def gmail_messages(client, token: str, owner: UUID, deadline: float) -> list[dic
         MAIL,
         token,
         deadline,
-        {"labelIds": "STARRED", "maxResults": 5, "fields": "messages(id)"},
+        {"labelIds": "STARRED", "maxResults": 5, "fields": "messages(id),resultSizeEstimate"},
     )
     messages = []
     for item in selected.get("messages", [])[:5]:
