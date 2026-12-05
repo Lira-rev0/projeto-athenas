@@ -48,6 +48,8 @@ def read(client, url: str, token: str, deadline: float, params=None) -> dict:
                 continue
             if not reply.is_success:
                 raise ProviderError(reason(reply.status_code))
+            if reply.status_code == 204:
+                return {}
             payload = reply.json()
             if not isinstance(payload, dict):
                 raise ProviderError()
@@ -131,7 +133,7 @@ def gmail_messages(client, token: str, owner: UUID, deadline: float) -> list[dic
         MAIL,
         token,
         deadline,
-        {"labelIds": "STARRED", "maxResults": 5, "fields": "messages(id)"},
+        {"labelIds": "STARRED", "maxResults": 5, "fields": "messages(id),resultSizeEstimate"},
     )
     messages = []
     for item in selected.get("messages", [])[:5]:
