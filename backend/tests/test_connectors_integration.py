@@ -12,10 +12,10 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings
 from app.db.session import get_engine
 from app.main import create_app
-from app.models.connectors import ConnectorAttempt, ConnectorGrant
+from app.models.connectors import ChatSelection, ConnectorAttempt, ConnectorGrant
 from app.models.user import User
 from app.models.workspace import MessageTask
-from app.services import auth, connectors
+from app.services import auth, chat, connectors
 from app.services import connectors_google as google
 
 pytestmark = [
@@ -32,7 +32,12 @@ HEADERS = {"Origin": ORIGIN}
 @pytest.fixture
 def connected(task_engine, monkeypatch):
     with migration_connection(task_engine):
-        for revision in ("0004_auth_sessions", "0005_workspace", "0006_connectors"):
+        for revision in (
+            "0004_auth_sessions",
+            "0005_workspace",
+            "0006_connectors",
+            "0007_chat_selection",
+        ):
             get_migration(revision).upgrade()
     with Session(task_engine) as db, db.begin():
         users = [
@@ -196,3 +201,70 @@ def test_scope_lifecycle_disconnect_and_partial_failure(connected, monkeypatch):
     )
     with Session(engine) as db:
         assert not db.scalars(select(ConnectorGrant)).all()
+
+
+def test_chat_consent_selection_owner_limits_and_message_links(connected, monkeypatch):
+    client, tokens, ids, engine = connected
+    monkeypatch.setattr(google, "read", lambda *args: {"sub": "subject-0"})
+    state = begin(client, "chat")["state"][0]
+    tokens_reply = {
+        "access_token": "fixture-chat",
+        "refresh_token": "fixture-refresh",
+        "expires_in": 3600,
+        "token_type": "Bearer",
+        "scope": "https://www.googleapis.com/auth/chat.spaces.readonly",
+    }
+    monkeypatch.setattr(google, "token_exchange", lambda *args: tokens_reply)
+    assert finish(client, state, "chat").endswith("permissao")
+    state = begin(client, "chat")["state"][0]
+    tokens_reply["scope"] = google.SCOPES["chat"]
+    assert finish(client, state, "chat").endswith("conectado")
+    assert finish(client, state, "chat").endswith("tentativa")
+
+    def read(client, url, token, deadline, params=None):
+        if url == chat.CHAT + "/spaces":
+            return {
+                "spaces": [{"name": "spaces/one", "displayName": "Conversa de teste"}],
+                "nextPageToken": "next",
+            }
+        if url.endswith("/messages"):
+            return {
+                "messages": [
+                    {
+                        "name": "spaces/one/messages/m1",
+                        "text": "Contexto fictício",
+                        "createTime": "2026-12-04T12:00:00Z",
+                    }
+                ]
+            }
+        return {"name": url.removeprefix(chat.CHAT + "/"), "displayName": "Conversa de teste"}
+
+    monkeypatch.setattr(google, "read", read)
+    response = client.get("/integrations/chat/spaces")
+    assert response.status_code == 200 and response.json()["next_page_token"] == "next"
+    assert response.json()["items"][0]["selected"] is False
+    path = "/integrations/chat/spaces/one"
+    assert client.put(path).status_code == 403
+    assert client.put(path, headers=HEADERS).status_code == 204
+    assert client.put(path, headers=HEADERS).status_code == 204
+    assert client.get("/integrations/chat/spaces").json()["items"][0]["selected"] is True
+    w = client.get("/workspace").json()
+    assert len(w["messages"]) == 1 and w["messages"][0]["source"] == "chat"
+    message = w["messages"][0]["id"]
+    task = client.post("/tasks", headers=HEADERS, json={"title": "Tarefa fictícia"}).json()
+    link = f"/workspace/messages/{message}/tasks/{task['id']}"
+    assert client.put(link, headers=HEADERS).status_code == 204
+    assert client.get("/workspace").json()["messages"][0]["task_ids"] == [task["id"]]
+    client.cookies.set("athenas_session", tokens[1])
+    assert client.get("/integrations/chat/spaces").status_code == 409
+    assert client.delete(path, headers=HEADERS).status_code == 409
+    client.cookies.set("athenas_session", tokens[0])
+    for name in ("two", "three", "four", "five"):
+        assert client.put(f"/integrations/chat/spaces/{name}", headers=HEADERS).status_code == 204
+    assert client.put("/integrations/chat/spaces/six", headers=HEADERS).status_code == 422
+    assert client.delete(path, headers=HEADERS).status_code == 204
+    assert client.delete(path, headers=HEADERS).status_code == 204
+    with Session(engine) as db:
+        assert len(db.scalars(select(ChatSelection)).all()) == 4
+        assert not db.scalars(select(MessageTask)).all()
+    assert client.put(link, headers=HEADERS).status_code == 404

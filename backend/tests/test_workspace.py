@@ -34,7 +34,12 @@ def test_demo_disabled_and_anonymous_workspace(client):
 @pytest.fixture
 def engine(task_engine: Engine) -> Engine:
     with migration_connection(task_engine):
-        for rev in ("0004_auth_sessions", "0005_workspace"):
+        for rev in (
+            "0004_auth_sessions",
+            "0005_workspace",
+            "0006_connectors",
+            "0007_chat_selection",
+        ):
             get_migration(rev).upgrade()
     return task_engine
 

@@ -11,6 +11,8 @@ import httpx2
 SCOPES = {
     "calendar": "https://www.googleapis.com/auth/calendar.events.owned.readonly",
     "gmail": "https://www.googleapis.com/auth/gmail.metadata",
+    "chat": "https://www.googleapis.com/auth/chat.spaces.readonly "
+    "https://www.googleapis.com/auth/chat.messages.readonly",
 }
 AUTHORIZE = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN = "https://oauth2.googleapis.com/token"

@@ -29,7 +29,7 @@ Em 2 de dezembro de 2026, o responsável pelo projeto confirmou o login com uma 
 - Testes E2E com Playwright e CI com GitHub Actions para backend, frontend e navegação.
 - Endpoints de saúde preservados: `GET /health` e `GET /health/database`.
 - **Agenda e mensagens** exibem compromissos, remetentes e referências que o usuário pode associar ou remover de uma tarefa.
-- **Calendar e Gmail** têm adaptadores de leitura com consentimento separado do login. Google Chat fornece contexto fictício na demo. [Configuração e escopos](docs/google-oauth.md)
+- **Calendar, Gmail e Google Chat** têm adaptadores de leitura com consentimento separado do login. No Chat, escolha até cinco conversas em Integrações. As mensagens selecionadas podem ser vinculadas a tarefas. A demo usa fontes fictícias. [Configuração e escopos](docs/google-oauth.md)
 - **Briefing e assistente** identificam fontes e lacunas. O adaptador opcional da OpenAI opera no backend com contexto permitido, configuração explícita e autorização de uso.
 
 O Compose publica portas em `127.0.0.1`. Uma implantação pública requer HTTPS, gestão de segredos e credenciais de banco com privilégios restritos. [Configuração OAuth](docs/google-oauth.md)
@@ -42,7 +42,7 @@ flowchart LR
     Frontend -->|Sessão e workspace| Backend[FastAPI]
     Backend -->|Troca do código e chaves públicas| Google[Google OpenID Connect]
     Backend -->|SQLAlchemy + Psycopg| Database[(PostgreSQL + pgvector)]
-    Backend -.->|Consentimento separado| Workspace[Calendar e Gmail]
+    Backend -.->|Consentimento separado| Workspace[Calendar, Gmail e Google Chat]
     Backend -.->|Opt-in| OpenAI[OpenAI]
     Alembic[Alembic] -->|Migrations| Database
 ```

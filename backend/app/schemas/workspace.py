@@ -29,6 +29,7 @@ class WorkspaceMessage(BaseModel):
     received_at: AwareDatetime
     task_ids: list[UUID] = Field(default_factory=list)
     linked_tasks: list[TaskLabel] = Field(default_factory=list)
+    chat_space: str | None = None
 
 
 class Source(BaseModel):

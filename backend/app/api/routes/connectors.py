@@ -1,15 +1,15 @@
-from typing import Literal
+from typing import Annotated, Literal
 
 import httpx2
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 from fastapi.responses import RedirectResponse
 
 from app.api.auth import AuthDB, AuthSettings, CurrentUser, cookie_name
-from app.services import auth, connectors
+from app.services import auth, chat, connectors
 from app.services.connectors_google import ProviderError
 
 router = APIRouter(prefix="/integrations", tags=["integrations"])
-Provider = Literal["calendar", "gmail"]
+Provider = Literal["calendar", "gmail", "chat"]
 
 
 def redirect(location: str) -> RedirectResponse:
@@ -71,3 +71,33 @@ def disconnect(provider: Provider, settings: AuthSettings, db: AuthDB, user: Cur
     with httpx2.Client(follow_redirects=False) as client:
         revoked = connectors.disconnect(db, client, connectors.ConnectorConfig(), user, provider)
     return result("desconectado" if revoked else "revogacao-pendente")
+
+
+@router.get("/chat/spaces")
+def list_chat_spaces(
+    settings: AuthSettings,
+    db: AuthDB,
+    user: CurrentUser,
+    page_token: Annotated[str, Query(max_length=2048)] = "",
+):
+    try:
+        return chat.choices(db, user, settings, page_token)
+    except ProviderError:
+        raise HTTPException(
+            503, "Não foi possível listar as conversas. Confira as permissões do Google Chat."
+        ) from None
+
+
+@router.put("/chat/spaces/{space_id}", status_code=204)
+def include_chat_space(space_id: str, settings: AuthSettings, db: AuthDB, user: CurrentUser):
+    try:
+        chat.select_space(db, user, settings, space_id, True)
+    except ProviderError:
+        raise HTTPException(503, "Não foi possível acessar essa conversa.") from None
+    return Response(status_code=204)
+
+
+@router.delete("/chat/spaces/{space_id}", status_code=204)
+def exclude_chat_space(space_id: str, settings: AuthSettings, db: AuthDB, user: CurrentUser):
+    chat.select_space(db, user, settings, space_id, False)
+    return Response(status_code=204)

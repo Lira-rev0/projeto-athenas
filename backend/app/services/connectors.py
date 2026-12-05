@@ -14,7 +14,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import ENV_FILE, Settings
-from app.models.connectors import ConnectorAttempt, ConnectorGrant
+from app.models.connectors import ChatSelection, ConnectorAttempt, ConnectorGrant
 from app.models.user import User
 from app.models.workspace import MessageTask
 from app.schemas.workspace import CalendarEvent, WorkspaceMessage
@@ -153,7 +153,9 @@ def complete(session, client, config, settings, user, provider, code, verifier):
         },
     )
     scope = tokens.get("scope", "")
-    if not isinstance(scope, str) or google.SCOPES[provider] not in scope.split():
+    if not isinstance(scope, str) or not set(google.SCOPES[provider].split()).issubset(
+        scope.split()
+    ):
         raise google.ProviderError("permissao")
     access = tokens.get("access_token")
     if not isinstance(access, str) or not 0 < len(access) <= 8192:
@@ -198,7 +200,8 @@ def refresh_token(client, config, grant, data):
     )
     scope = tokens.get("scope")
     if scope is not None and (
-        not isinstance(scope, str) or google.SCOPES[grant.provider] not in scope.split()
+        not isinstance(scope, str)
+        or not set(google.SCOPES[grant.provider].split()).issubset(scope.split())
     ):
         raise google.ProviderError("permissao")
     store_grant(config, grant, tokens, data["refresh"])
@@ -221,15 +224,22 @@ def disconnect(session, client, config, user, provider):
     except google.ProviderError:
         revoked = False
     if revoked:
-        # Google revokes every scope granted to the project, across Calendar/Gmail.
+        # Google revokes every scope granted to the project, across Calendar, Gmail and Chat.
         session.execute(delete(ConnectorGrant).where(ConnectorGrant.owner_id == user.id))
         session.execute(delete(ConnectorAttempt).where(ConnectorAttempt.owner_id == user.id))
+        session.execute(delete(ChatSelection).where(ChatSelection.owner_id == user.id))
     else:
         session.delete(grant)
-    # Gmail is the sole live message source. Purge saved opaque references
-    # when its credential is removed, keeping all Athenas tasks intact.
-    if provider == "gmail" or revoked:
+    if revoked:
         session.execute(delete(MessageTask).where(MessageTask.owner_id == user.id))
+    elif provider in {"gmail", "chat"}:
+        session.execute(
+            delete(MessageTask).where(
+                MessageTask.owner_id == user.id, MessageTask.source == provider
+            )
+        )
+        if provider == "chat":
+            session.execute(delete(ChatSelection).where(ChatSelection.owner_id == user.id))
     return revoked
 
 
@@ -260,15 +270,24 @@ def workspace_sources(session: Session, user: User, settings: Settings) -> dict:
                             for event in events
                         ]
                         detail = "Agenda principal, próximos sete dias. Até 75 compromissos."
-                    else:
+                    elif provider == "gmail":
                         messages = google.gmail_messages(client, token, user.id, deadline)
-                        result["messages"] = [
-                            WorkspaceMessage.model_validate(msg).model_dump(mode="json")
-                            for msg in messages
-                        ]
+                        result["messages"].extend(
+                            [
+                                WorkspaceMessage.model_validate(msg).model_dump(mode="json")
+                                for msg in messages
+                            ]
+                        )
                         detail = (
                             "Até cinco mensagens com estrela. Somente remetente, assunto e data."
                         )
+                    else:
+                        from app.services.chat import selected_messages
+
+                        messages, detail = selected_messages(
+                            session, client, token, user.id, deadline
+                        )
+                        result["messages"].extend(messages)
                 state = "connected"
             except google.ProviderError as error:
                 detail = {
@@ -289,11 +308,6 @@ def workspace_sources(session: Session, user: User, settings: Settings) -> dict:
     ready = AIConfig().ready
     result["integrations"].extend(
         [
-            {
-                "id": "chat",
-                "status": "planned",
-                "detail": "Leitura de espaços disponível apenas com dados da demonstração.",
-            },
             {
                 "id": "openai",
                 "status": "connected" if ready else "unavailable",

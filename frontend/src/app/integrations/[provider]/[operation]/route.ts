@@ -9,7 +9,7 @@ function redirectTo(location: string) {
 
 async function proxyConsent(request: Request, { params }: Context) {
   const { provider, operation } = await params;
-  if (!["calendar", "gmail"].includes(provider) ||
+  if (!["calendar", "gmail", "chat"].includes(provider) ||
     !(request.method === "GET" ? operation === "callback" : ["connect", "disconnect"].includes(operation))) {
     return new Response(null, { status: 404, headers: privateHeaders });
   }

@@ -27,6 +27,12 @@ export type Source = {
   can_disconnect?: boolean;
 };
 
+export type ChatChoices = {
+  items: { name: string; label: string; selected: boolean }[];
+  next_page_token: string | null;
+  limit: number;
+};
+
 export type Reference = { kind: "task" | "event" | "message"; id: string; label: string };
 export type Briefing = { text: string; references: Reference[]; gaps: string[] };
 export type AssistantReply = Briefing & { mode: "rules" | "openai" };

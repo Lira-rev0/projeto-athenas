@@ -1,4 +1,7 @@
 .workspace-header .masthead { padding: 22px 0; }
+.chat-conversations { margin-top: 20px; }
+.chat-choice { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 0; }
+.chat-choice > div { min-width: 0; flex: 1 1 180px; }
 .workspace-nav { display: flex; align-items: stretch; flex-wrap: wrap; gap: 0 22px; border-bottom: 1px solid var(--line); }
 .workspace-nav a { display: inline-flex; align-items: center; min-height: 46px; color: var(--muted); border-bottom: 2px solid transparent; text-decoration: none; font-size: 13px; font-weight: 600; }
 .workspace-nav a:hover, .workspace-nav a[aria-current] { color: var(--accent); border-color: var(--accent); }

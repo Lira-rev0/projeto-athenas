@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Assistant } from "@/app/workspace-assistant";
+import { ChatConversations } from "@/app/chat-conversations";
 import { Dashboard } from "@/app/workspace-dashboard";
 import { WorkspaceHeader } from "@/app/workspace-header";
 import { Integrations } from "@/app/workspace-integrations";
@@ -8,7 +9,7 @@ import { EventRow, IntegrationPrompt, References, SourceGaps } from "@/app/works
 import { MessageCard } from "@/app/workspace-messages";
 import { requireSession } from "@/lib/auth";
 import { listTasks } from "@/lib/task-api";
-import { readWorkspace } from "@/lib/workspace-api";
+import { readChatChoices, readWorkspace } from "@/lib/workspace-api";
 import { sourceNames, type Source } from "@/lib/workspace";
 
 const sections = {
@@ -45,6 +46,9 @@ export default async function WorkspacePage({ params, searchParams }: PageProps)
   const optionPages = options ? Math.max(1, Math.ceil(options.total / options.page_size)) : 1;
   if (secao === "mensagens" && options && pickerPage > optionPages) redirect(`/mensagens?pagina_tarefas=${optionPages}`);
   const title = sections[secao as keyof typeof sections];
+  const chatConfigured = secao === "integracoes" && !data?.demo && data?.sources.some(source => source.id === "chat" && source.can_disconnect);
+  const chatToken = typeof query.pagina_chat === "string" && query.pagina_chat.length <= 2048 ? query.pagina_chat : "";
+  const chatChoices = chatConfigured ? await readChatChoices(chatToken) : null;
   return <main className="shell integrated-shell">
     <WorkspaceHeader current={secao} user={user} />
     {(secao !== "hoje" || !data) && <div className="intro integrated-intro"><h1>{title}</h1>
@@ -79,6 +83,7 @@ export default async function WorkspacePage({ params, searchParams }: PageProps)
       </section>}
       {secao === "assistente" && <Assistant demo={data.demo} openai={data.sources.some(source => source.id === "openai" && source.status === "connected")} />}
       {secao === "integracoes" && <Integrations sources={data.sources} demo={data.demo} result={typeof query.resultado === "string" ? query.resultado : undefined} />}
+      {chatConfigured && <ChatConversations choices={chatChoices} paginated={Boolean(chatToken)} />}
     </>}
   </main>;
 }

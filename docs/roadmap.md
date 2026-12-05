@@ -201,7 +201,7 @@ RAG, embeddings e pgvector devem ser adicionados somente se houver caso de uso q
 
 ## Fase 8 — Google Chat e novas fontes 🚧
 
-Mensagens fictícias de Chat participam da vinculação e do briefing. A leitura de espaços reais depende da definição de escopo e permissões.
+O conector de Chat oferece consentimento de leitura, listagem paginada e seleção de até cinco conversas por usuário. Mensagens recentes das conversas escolhidas participam dos vínculos e do briefing. A validação com provedores simulados cobre isolamento, limite e remoção de seleção. A compatibilidade de cada conta depende da autorização e da disponibilidade da Chat API.
 
 Planejado:
 
