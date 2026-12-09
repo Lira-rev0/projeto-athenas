@@ -72,11 +72,11 @@ Frontend → API → regras → persistência → PostgreSQL.
 
 ---
 
-## Fase 3 — Maturidade do fluxo de tarefas e qualidade 🚧
+## Fase 3 — Maturidade do fluxo de tarefas e qualidade ✅
 
 Objetivo: transformar o primeiro vertical slice em um fluxo mais completo e automatizar sua validação.
 
-Implementação local entregue; publicação, revisão do Pull Request e aprovação da CI remota pendentes. A fase só será encerrada no GitHub após essas verificações.
+O fluxo de tarefas e o workflow de CI chegaram à `main` com o MVP integrado. [Pull request #4](https://github.com/Lira-rev0/projeto-athenas/pull/4)
 
 ### Produto
 
@@ -120,11 +120,11 @@ E2E:
 
 Resultado:
 
-Fluxo principal de tarefas completo e coberto de ponta a ponta na branch `feat/tasks-maturity`. A configuração versionada permite validação automática dos próximos Pull Requests.
+Na revisão `62f5f39` da `main`, passaram os três jobs do GitHub Actions. O backend foi testado com PostgreSQL, o frontend passou por lint, verificação de tipos e build, e os testes de ponta a ponta rodaram em Chromium com Docker Compose. [Execução da CI](https://github.com/Lira-rev0/projeto-athenas/actions/runs/47523338429)
 
 ---
 
-## Fase 4 — Identidade e autorização 🚧
+## Fase 4 — Identidade e autorização ✅
 
 Objetivo: preparar o sistema para dados pertencentes a usuários reais.
 
@@ -135,12 +135,12 @@ Objetivo: preparar o sistema para dados pertencentes a usuários reais.
 - Autorização por proprietário no CRUD, nos filtros e nos totais paginados.
 - Requisições anônimas recusadas por padrão e isolamento de dois usuários testado em PostgreSQL real.
 
-### Fase 4B — Login e sessão implementados localmente
+### Fase 4B — Login e sessão
 
 - Google OpenID Connect com Authorization Code, PKCE, validação do ID token e vínculo por `sub`.
 - Sessões persistidas e revogáveis, proteção das rotas e Server Actions, login e logout na interface.
 - Testes em PostgreSQL e Chromium com provedor simulado, incluindo o fluxo de tarefas da Fase 3.
-- Em 02/12/2026, o responsável confirmou login real, criação de uma tarefa fictícia, recarga e logout. A revisão dos PRs e a CI remota continuam pendentes. [Configuração OAuth](google-oauth.md)
+- Em 02/12/2026, o responsável confirmou login real, criação de uma tarefa fictícia, recarga e logout. Na `main`, a CI validou o isolamento entre duas contas e a revogação da sessão no logout. [Configuração OAuth](google-oauth.md) · [Execução da CI](https://github.com/Lira-rev0/projeto-athenas/actions/runs/47523338429)
 
 Nenhuma integração com e-mails ou calendários reais deve ocorrer antes desta fase.
 

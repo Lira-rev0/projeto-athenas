@@ -2,6 +2,8 @@
 
 O Athenas reúne tarefas, compromissos e mensagens em um painel pessoal. Abra **Hoje** para decidir por onde começar, mova uma tarefa no Kanban e use o briefing ou o assistente para consultar as fontes que sustentam cada resposta.
 
+**Duas contas, duas listas privadas de tarefas.** Ana cria uma tarefa. Ela aparece na lista de Ana e fica fora da lista e dos totais de Bruno. Mesmo com o identificador da tarefa, Bruno recebe `404` ao tentar consultá-la, editá-la ou excluí-la. [Ver o teste com duas contas](https://github.com/Lira-rev0/projeto-athenas/blob/62f5f39449e4f8e21e4a9086b5d7a0bc676143c2/backend/tests/test_auth_integration.py#L209-L241) · [Assistir ao vídeo da demonstração](docs/demo/mvp-jornada.webm)
+
 ## Experimentar a demo
 
 Na raiz, com Docker Compose e as portas 3500, 8500 e 5535 livres, execute
@@ -14,7 +16,7 @@ Abra a página de entrada e selecione **Entrar na demonstração**. Cada visitan
 
 ![Visão Hoje com tarefas, agenda e mensagens fictícias](docs/demo/mvp-hoje.png)
 
-[Vídeo da jornada](docs/demo/mvp-jornada.webm) · [Visão no celular](docs/demo/mvp-celular.png)
+[Visão no celular](docs/demo/mvp-celular.png)
 
 ## Funcionalidades
 
