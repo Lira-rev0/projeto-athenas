@@ -349,6 +349,6 @@ As regras permanentes de contribuição estão em [AGENTS.md](AGENTS.md). Arquiv
 
 ## Próximos passos planejados
 
-1. Integrar as entregas de tarefas, identidade, login e painel por Pull Requests e conferir a CI remota.
-2. Preparar um ambiente público HTTPS com credenciais de demonstração próprias. [Preparação para publicação](docs/demo/README.md#publicação)
-3. Validar os adaptadores com contas de teste autorizadas e refinar o produto a partir do uso. [Roadmap](docs/roadmap.md)
+1. Validar a leitura do Google Calendar, Gmail e Google Chat com contas de teste autorizadas. Usar os resultados para refinar as integrações. [Configuração e escopos](docs/google-oauth.md)
+2. Validar o adaptador opcional da OpenAI com uma chamada real após aprovação do custo. [Roadmap](docs/roadmap.md)
+3. Preparar a demonstração pública em HTTPS com dados fictícios, credenciais próprias e restauração de backup testada. [Preparação para publicação](docs/demo/README.md#publicação)
